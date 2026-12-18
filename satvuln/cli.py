@@ -9,6 +9,7 @@ from typing import List, Optional
 
 from satvuln import __version__
 from satvuln.engine import ALL_MODULES, run_scan
+from satvuln.gui_server import run_gui_server
 from satvuln.integrations import ADAPTER_RUNNERS, get_tool_status
 from satvuln.intel import query_nvd_keyword
 from satvuln.knowledge_base import ADVISORIES
@@ -18,6 +19,7 @@ from satvuln.reporting.html_report import write_html_report
 from satvuln.reporting.json_report import write_json_report
 from satvuln.reporting.markdown_report import write_markdown_report
 from satvuln.reporting.sarif_report import write_sarif_report
+from satvuln.rf_capture import capture_and_analyze, detect_sdr_hardware
 
 
 def _add_report_flags(parser: argparse.ArgumentParser) -> None:
@@ -169,6 +171,52 @@ def _handle_nvd(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_gui(args: argparse.Namespace) -> int:
+    return run_gui_server(host=args.host, port=args.port, open_browser=not args.no_open)
+
+
+def _handle_rf_capture(args: argparse.Namespace) -> int:
+    if args.detect:
+        info = detect_sdr_hardware()
+        print("SatVulnScan Pro — SDR / Dish Receiver Hardware Detection (RX-Only)")
+        print("-" * 72)
+        for t in info["tools"]:
+            state = "INSTALLED" if t["installed"] else "OPTIONAL "
+            print(f"[{state}] {t['binary']:<15} — {t['label']} ({t['install_hint']})")
+        if info["detected_devices"]:
+            print("\nConnected Devices:")
+            for d in info["detected_devices"]:
+                print(f"  - {d}")
+        return 0
+
+    try:
+        res = capture_and_analyze(
+            source=args.source,
+            rf_freq_mhz=args.freq_mhz,
+            lnb_lo_mhz=args.lnb_lo_mhz,
+            sample_rate_hz=args.sample_rate,
+            gain_db=args.gain,
+            iq_file=args.iq_file,
+            iq_format=args.iq_format,
+            rtl_tcp_host=args.tcp_host,
+            rtl_tcp_port=args.tcp_port,
+            save_dir=Path(args.save_dir) if args.save_dir else None,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Mode           : {res['mode_label']}")
+    print(f"RF Center      : {res['center_rf_mhz']:.4f} MHz | LNB LO: {res['lnb_lo_mhz']:.1f} MHz | SDR IF: {res['if_freq_mhz']:.4f} MHz")
+    print(f"Noise Floor    : {res['noise_floor_dbfs']} dBFS | Peak: {res['peak_power_dbfs']} dBFS @ {res['peak_freq_mhz']} MHz (SNR: {res['peak_snr_db']} dB)")
+    print(f"Detected Peaks : {len(res['peaks'])}")
+    for p in res["peaks"][:8]:
+        print(f"  - {p['freq_mhz']:10.4f} MHz | {p['power_dbfs']:6.2f} dBFS | SNR {p['snr_db']:5.2f} dB | BW~ {p['est_bw_khz']} kHz")
+    if res["saved_iq_path"]:
+        print(f"[+] Saved IQ   : {res['saved_iq_path']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="satvuln",
@@ -221,6 +269,24 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("doctor", help="Check installed open-source satellite & security tool integrations.")
 
+    p_gui = sub.add_parser("gui", help="Launch the SatVulnScan Pro Mission Control web GUI.")
+    p_gui.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
+    p_gui.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765).")
+    p_gui.add_argument("--no-open", action="store_true", help="Do not auto-open the web browser.")
+
+    p_rf = sub.add_parser("rf-capture", help="Passive receive-only (RX) RF/SDR & Dish LNB spectrum capture.")
+    p_rf.add_argument("--detect", action="store_true", help="Probe installed SDR tools and connected RX hardware.")
+    p_rf.add_argument("--source", choices=["demo", "file", "rtl_sdr", "rtl_tcp"], default="demo", help="RX capture source.")
+    p_rf.add_argument("--freq-mhz", type=float, default=436.50, help="Satellite RF center frequency in MHz.")
+    p_rf.add_argument("--lnb-lo-mhz", type=float, default=0.0, help="Dish LNB LO frequency in MHz (0 for direct RX).")
+    p_rf.add_argument("--sample-rate", type=int, default=2_048_000, help="SDR sample rate in Hz.")
+    p_rf.add_argument("--gain", type=float, default=32.0, help="Receiver gain in dB.")
+    p_rf.add_argument("--iq-file", default=None, help="Path to offline IQ file when --source file.")
+    p_rf.add_argument("--iq-format", choices=["cu8", "cs8", "cs16", "cf32"], default="cu8", help="IQ sample format.")
+    p_rf.add_argument("--tcp-host", default="127.0.0.1", help="Passive rtl_tcp host.")
+    p_rf.add_argument("--tcp-port", type=int, default=1234, help="Passive rtl_tcp port.")
+    p_rf.add_argument("--save-dir", default=None, help="Optional folder to save captured .cu8 IQ snapshot.")
+
     return parser
 
 
@@ -234,6 +300,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _handle_doctor(args)
     if args.command == "nvd":
         return _handle_nvd(args)
+    if args.command == "gui":
+        return _handle_gui(args)
+    if args.command == "rf-capture":
+        return _handle_rf_capture(args)
     return _handle_scan(args, forced_modules=getattr(args, "_forced_modules", None))
 
 

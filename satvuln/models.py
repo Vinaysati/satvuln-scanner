@@ -86,7 +86,7 @@ class ScanMetadata:
     scan_time_utc: str = field(
         default_factory=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     )
-    scanner_version: str = "2.0.0"
+    scanner_version: str = "3.0.0"
     modules_executed: List[str] = field(default_factory=list)
     integrations_executed: List[str] = field(default_factory=list)
     live_cve_enabled: bool = False

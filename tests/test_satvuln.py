@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 from examples.generate_fixtures import generate as generate_fixtures
 from satvuln.cli import main as cli_main
 from satvuln.engine import compute_risk_score, finalize_result, run_scan
+from satvuln.gui_server import create_server
 from satvuln.integrations import TOOL_REGISTRY, get_tool_status
 from satvuln.knowledge_base import match_advisories
 from satvuln.models import Confidence, Finding, ScanMetadata, Severity, parse_semver, redact_sensitive
@@ -22,6 +23,12 @@ from satvuln.reporting.html_report import render_html_report
 from satvuln.reporting.json_report import render_json_report
 from satvuln.reporting.markdown_report import render_markdown_report
 from satvuln.reporting.sarif_report import render_sarif_report
+from satvuln.rf_capture import (
+    capture_and_analyze,
+    compute_if_frequency_mhz,
+    compute_psd_spectrum,
+    decode_iq_bytes,
+)
 from satvuln.scanners.ground_segment import _is_single_host_target
 from satvuln.scanners.rf_config_audit import _tle_checksum_valid
 
@@ -182,6 +189,83 @@ class TestSatVulnScan(unittest.TestCase):
         self.assertTrue((out_dir / "r.md").exists())
         self.assertTrue((out_dir / "r.html").exists())
         self.assertTrue((out_dir / "r.sarif").exists())
+
+    def test_lnb_if_and_fft_peak_accuracy(self) -> None:
+        import cmath
+        import math
+
+        # Universal Ku-Band LNB: 11200 MHz RF - 9750 MHz LO = 1450 MHz IF
+        self.assertEqual(compute_if_frequency_mhz(11200.0, 9750.0), 1450.0)
+        self.assertEqual(compute_if_frequency_mhz(3950.0, 5150.0), 1200.0)
+        self.assertEqual(compute_if_frequency_mhz(436.5, 0.0), 436.5)
+
+        sr = 1_024_000.0
+        tone_hz = 128_000.0  # Exact FFT bin for 512-pt FFT (128k / 2k = +64 bins)
+        samples = [0.6 * cmath.exp(2j * math.pi * tone_hz * (n / sr)) for n in range(1024)]
+        psd = compute_psd_spectrum(samples, center_rf_mhz=436.5, sample_rate_hz=sr, fft_size=512)
+        self.assertAlmostEqual(psd["peak_freq_mhz"], 436.628, delta=0.005)
+        self.assertGreater(psd["peak_snr_db"], 25.0)
+
+    def test_iq_decode_and_demo_capture_save(self) -> None:
+        import struct
+
+        # Test cf32 decoding
+        raw_cf32 = struct.pack("<ffff", 0.5, -0.5, 0.25, 0.75)
+        dec = decode_iq_bytes(raw_cf32, fmt="cf32")
+        self.assertEqual(len(dec), 2)
+        self.assertAlmostEqual(dec[0].real, 0.5)
+        self.assertAlmostEqual(dec[1].imag, 0.75)
+
+        cap_dir = Path(self._tmp.name) / "caps"
+        demo = capture_and_analyze(source="demo", rf_freq_mhz=11200.0, lnb_lo_mhz=9750.0, save_dir=cap_dir)
+        self.assertTrue(demo["rx_only"])
+        self.assertEqual(demo["if_freq_mhz"], 1450.0)
+        self.assertGreaterEqual(len(demo["peaks"]), 3)
+        self.assertTrue(Path(demo["saved_iq_path"]).is_file())
+
+    def test_gui_server_api_end_to_end(self) -> None:
+        import threading
+        import urllib.request
+
+        server, _ = create_server("127.0.0.1", 0)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{port}"
+        try:
+            html_body = urllib.request.urlopen(f"{base}/", timeout=5).read().decode("utf-8")
+            self.assertIn("SatVulnScan", html_body)
+            self.assertIn("RF Catcher", html_body)
+
+            status = json.loads(urllib.request.urlopen(f"{base}/api/status", timeout=5).read().decode("utf-8"))
+            self.assertEqual(status["version"], "3.0.0")
+            self.assertTrue(status["sdr"]["rx_only_enforced"])
+
+            rf_req = urllib.request.Request(
+                f"{base}/api/rf/capture",
+                data=json.dumps({"source": "demo", "rf_freq_mhz": 11200.0, "lnb_lo_mhz": 9750.0}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            rf_resp = json.loads(urllib.request.urlopen(rf_req, timeout=5).read().decode("utf-8"))
+            self.assertEqual(rf_resp["if_freq_mhz"], 1450.0)
+            self.assertEqual(len(rf_resp["psd_dbfs"]), 512)
+
+            scan_req = urllib.request.Request(
+                f"{base}/api/scan",
+                data=json.dumps({"target": str(self.fixture_dir)}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            scan_resp = json.loads(urllib.request.urlopen(scan_req, timeout=5).read().decode("utf-8"))
+            self.assertGreaterEqual(scan_resp["summary"]["total_findings"], 35)
+
+            sarif_body = urllib.request.urlopen(f"{base}/api/export?format=sarif", timeout=5).read().decode("utf-8")
+            sarif_json = json.loads(sarif_body)
+            self.assertEqual(sarif_json["version"], "2.1.0")
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

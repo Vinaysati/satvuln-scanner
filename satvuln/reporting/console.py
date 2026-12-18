@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from typing import TextIO
 
+from satvuln import __version__
 from satvuln.models import ScanResult, Severity
 
 COLORS = {
@@ -45,7 +46,7 @@ def render_console_report(
     lines = []
     banner = "=" * 76
     lines.append(_c(banner, "CYAN", color))
-    lines.append(_c("  SATVULNSCAN v2.0.0  |  Aerospace & Satellite Security Assessment Platform", "BOLD", color))
+    lines.append(_c(f"  SATVULNSCAN PRO v{__version__}  |  Aerospace Security & Passive RF Suite", "BOLD", color))
     lines.append(_c(banner, "CYAN", color))
 
     meta = result.metadata

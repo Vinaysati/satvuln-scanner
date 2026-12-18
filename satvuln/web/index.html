@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SatVulnScan Pro — Aerospace Security &amp; Passive RF Suite</title>
+<style>
+  :root {
+    --bg: #050912;
+    --sidebar: #09101f;
+    --panel: #0d1629;
+    --panel-2: #121f3a;
+    --border: #1e3158;
+    --text: #eaf2ff;
+    --muted: #8ea4cc;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --crit: #ff4d6a;
+    --high: #ff8c42;
+    --med: #f7c948;
+    --low: #38bdf8;
+    --ok: #2dd4bf;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: flex; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  /* Sidebar */
+  aside {
+    width: 248px; min-width: 248px; background: var(--sidebar);
+    border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px 14px;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; border-bottom: 1px solid var(--border); }
+  .logo-mark {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; font-weight: 900; color: #04101d; font-size: 16px;
+    box-shadow: 0 0 18px rgba(56,189,248,.35);
+  }
+  .logo-text { font-size: 17px; font-weight: 800; letter-spacing: .3px; }
+  .logo-sub { font-size: 10px; color: var(--ok); text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
+  nav { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .nav-btn {
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    padding: 10px 12px; border-radius: 10px; text-align: left; cursor: pointer;
+    font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 10px;
+    transition: all .15s ease;
+  }
+  .nav-btn:hover { background: rgba(56,189,248,.07); color: var(--text); }
+  .nav-btn.active {
+    background: linear-gradient(90deg, rgba(56,189,248,.16), rgba(129,140,248,.08));
+    border-color: rgba(56,189,248,.4); color: #fff;
+  }
+  .side-footer {
+    border-top: 1px solid var(--border); padding: 12px 8px 0; font-size: 11px; color: var(--muted);
+  }
+  .rx-pill {
+    display: inline-flex; align-items: center; gap: 6px; background: rgba(45,212,191,.12);
+    border: 1px solid rgba(45,212,191,.35); color: var(--ok); border-radius: 99px;
+    padding: 3px 9px; font-size: 10px; font-weight: 800; letter-spacing: .5px; margin-bottom: 6px;
+  }
+  /* Main */
+  main {
+    flex: 1; overflow-y: auto; padding: 24px 28px 50px;
+    background: radial-gradient(circle at top right, #0e1a36 0%, var(--bg) 52%);
+  }
+  .topbar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    margin-bottom: 22px;
+  }
+  h1 { margin: 0; font-size: 22px; font-weight: 800; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .view { display: none; }
+  .view.active { display: block; animation: fade .18s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+  .grid-rf { display: grid; grid-template-columns: 330px 1fr; gap: 16px; }
+  @media (max-width: 1020px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } .grid-2, .grid-rf { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.28);
+  }
+  .kpi-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; font-weight: 700; }
+  .kpi-val { font-size: 30px; font-weight: 800; margin-top: 6px; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+  input[type="text"], input[type="number"], input[type="search"], select {
+    width: 100%; background: #070d1b; color: var(--text); border: 1px solid var(--border);
+    border-radius: 9px; padding: 9px 11px; font-size: 13px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  .btn {
+    background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: #04101d;
+    border: none; border-radius: 9px; padding: 9px 16px; font-size: 13px; font-weight: 800;
+    cursor: pointer; transition: opacity .15s ease;
+  }
+  .btn:hover { opacity: .9; }
+  .btn-ghost {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    font-weight: 600;
+  }
+  .btn-danger { background: rgba(255,77,106,.18); color: var(--crit); border: 1px solid rgba(255,77,106,.45); }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .checks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .chk {
+    display: flex; align-items: center; gap: 7px; background: #080f20; border: 1px solid var(--border);
+    padding: 8px 10px; border-radius: 8px; font-size: 12.5px; cursor: pointer; color: var(--text);
+  }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 800;
+  }
+  .badge.CRITICAL { background: rgba(255,77,106,.18); color: var(--crit); }
+  .badge.HIGH { background: rgba(255,140,66,.18); color: var(--high); }
+  .badge.MEDIUM { background: rgba(247,201,72,.18); color: var(--med); }
+  .badge.LOW { background: rgba(56,189,248,.18); color: var(--low); }
+  .badge.INFO { background: rgba(148,163,184,.18); color: #cbd5e1; }
+  .badge.OK { background: rgba(45,212,191,.16); color: var(--ok); }
+  canvas {
+    width: 100%; display: block; border-radius: 10px; background: #050a15;
+    border: 1px solid var(--border);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+  .finding {
+    background: #091124; border: 1px solid var(--border); border-left: 4px solid var(--muted);
+    border-radius: 10px; margin-bottom: 10px; overflow: hidden;
+  }
+  .finding.CRITICAL { border-left-color: var(--crit); }
+  .finding.HIGH { border-left-color: var(--high); }
+  .finding.MEDIUM { border-left-color: var(--med); }
+  .finding.LOW { border-left-color: var(--low); }
+  .finding-head { padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; }
+  .finding-body { display: none; padding: 0 14px 14px; border-top: 1px solid var(--border); font-size: 13px; }
+  .finding.open .finding-body { display: block; }
+  .code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    background: #040812; border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; margin-top: 8px;
+    overflow-x: auto; color: #c7dcff;
+  }
+  .fix {
+    margin-top: 8px; background: rgba(45,212,191,.08); border: 1px solid rgba(45,212,191,.3);
+    border-radius: 8px; padding: 8px 10px; color: #c5fff6;
+  }
+  .if-box {
+    margin-top: 12px; background: rgba(56,189,248,.08); border: 1px solid rgba(56,189,248,.35);
+    border-radius: 10px; padding: 10px 12px; font-size: 12.5px;
+  }
+  .if-box strong { color: var(--accent); font-size: 15px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 12.5px; }
+  .bar-lbl { width: 190px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-track { flex: 1; height: 9px; background: #142240; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .toast {
+    padding: 10px 12px; border-radius: 9px; font-size: 12.5px; margin-top: 10px; display: none;
+  }
+  .toast.err { display: block; background: rgba(255,77,106,.14); border: 1px solid rgba(255,77,106,.4); color: #ffd4dc; }
+  .toast.ok { display: block; background: rgba(45,212,191,.14); border: 1px solid rgba(45,212,191,.4); color: #d5fff9; }
+</style>
+</head>
+<body>
+  <aside>
+    <div class="logo">
+      <div class="logo-mark">SV</div>
+      <div>
+        <div class="logo-text">SatVulnScan</div>
+        <div class="logo-sub">Pro Mission Suite v3.0</div>
+      </div>
+    </div>
+    <nav>
+      <button class="nav-btn active" data-view="overview">Command Overview</button>
+      <button class="nav-btn" data-view="scanner">Security Scanner</button>
+      <button class="nav-btn" data-view="rf">RF Catcher &amp; Dish Station</button>
+      <button class="nav-btn" data-view="findings">Findings Explorer</button>
+      <button class="nav-btn" data-view="intel">Threat Intel &amp; NVD</button>
+      <button class="nav-btn" data-view="ecosystem">Ecosystem &amp; Doctor</button>
+    </nav>
+    <div class="side-footer">
+      <div class="rx-pill">● PASSIVE RX-ONLY</div>
+      <div>Authorized defensive &amp; receive-only spectrum analysis.</div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- OVERVIEW -->
+    <section id="view-overview" class="view active">
+      <div class="topbar">
+        <div>
+          <h1>Command Overview</h1>
+          <div class="subtitle">Aerospace vulnerability assessment, SPARTA alignment, and passive dish/SDR spectrum monitoring</div>
+        </div>
+        <div class="btn-row" style="margin-top:0">
+          <button class="btn" onclick="quickRunDemo()">Run Demo Mission Scan</button>
+          <button class="btn btn-ghost" onclick="switchView('rf')">Open RF Catcher</button>
+        </div>
+      </div>
+      <div class="grid-4">
+        <div class="card"><div class="kpi-lbl">Composite Risk Score</div><div class="kpi-val" id="ov-risk" style="color:var(--accent)">—</div><div class="kpi-sub" id="ov-rating">No scan executed yet</div></div>
+        <div class="card"><div class="kpi-lbl">Total Findings</div><div class="kpi-val" id="ov-total">0</div><div class="kpi-sub" id="ov-crit-high">CRIT: 0 · HIGH: 0</div></div>
+        <div class="card"><div class="kpi-lbl">RF Carrier Peaks</div><div class="kpi-val" id="ov-peaks" style="color:var(--ok)">0</div><div class="kpi-sub" id="ov-rf-mode">Ready (RX-Only)</div></div>
+        <div class="card"><div class="kpi-lbl">Ecosystem Tools</div><div class="kpi-val" id="ov-tools">—</div><div class="kpi-sub" id="ov-sdr">Checking SDR hardware...</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-top:0">Top Risk Categories</h3>
+          <div id="ov-cats" class="subtitle">Run a scan to visualize mission risk categories.</div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Platform Readiness</h3>
+          <div style="font-size:13px; color:var(--muted); line-height:1.85">
+            <div><span class="badge OK">READY</span> CCSDS 133.0-B-2 / SDLS 355.0-B-2 / MAVLink Auditor</div>
+            <div><span class="badge OK">READY</span> Native PCAP / PCAPNG / KISS / AX.25 / CSP Parser</div>
+            <div><span class="badge OK">READY</span> Pure-Python FFT Spectrum &amp; LNB IF Dish Engine</div>
+            <div><span class="badge OK">READY</span> SPARTA Mapping + CVSS v3.1 + OASIS SARIF 2.1.0</div>
+            <div><span class="badge OK">READY</span> Official OSV.dev &amp; NIST NVD v2.0 Live Feeds</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCANNER -->
+    <section id="view-scanner" class="view">
+      <div class="topbar">
+        <div>
+          <h1>Security Scanner</h1>
+          <div class="subtitle">Audit spacecraft firmware, PCAP/CCSDS captures, ground configs, RF profiles, and SBOMs</div>
+        </div>
+      </div>
+      <div class="card">
+        <label>Target Directory or File Path</label>
+        <input type="text" id="scan-target" placeholder="/path/to/mission-or-firmware-or-pcap" />
+        <label>Active Modules</label>
+        <div class="checks" id="scan-modules">
+          <label class="chk"><input type="checkbox" value="protocol" checked /> CCSDS / MAVLink</label>
+          <label class="chk"><input type="checkbox" value="pcap" checked /> PCAP / KISS / AX.25</label>
+          <label class="chk"><input type="checkbox" value="firmware" checked /> Firmware / FSW</label>
+          <label class="chk"><input type="checkbox" value="ground" checked /> Ground Configs</label>
+          <label class="chk"><input type="checkbox" value="rf" checked /> RF / TLE Config</label>
+          <label class="chk"><input type="checkbox" value="supply_chain" checked /> SBOM / Supply Chain</label>
+        </div>
+        <div class="grid-2" style="margin-top:12px; margin-bottom:0">
+          <div>
+            <label>Minimum Severity</label>
+            <select id="scan-min-sev">
+              <option value="INFO">INFO (All)</option>
+              <option value="LOW">LOW</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="HIGH">HIGH</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </select>
+          </div>
+          <div>
+            <label>External Intelligence &amp; OSS Tools</label>
+            <div style="display:flex; gap:14px; margin-top:8px; font-size:13px">
+              <label class="chk" style="margin:0"><input type="checkbox" id="scan-live-cve" /> Live OSV.dev CVEs</label>
+              <label class="chk" style="margin:0"><input type="checkbox" id="scan-integrate" /> Run OSS Adapters</label>
+            </div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btn-run-scan" onclick="runSecurityScan()">Launch Assessment</button>
+          <button class="btn btn-ghost" onclick="exportReport('sarif')">Export SARIF 2.1.0</button>
+          <button class="btn btn-ghost" onclick="exportReport('html')">Export HTML</button>
+          <button class="btn btn-ghost" onclick="exportReport('json')">Export JSON</button>
+          <button class="btn btn-ghost" onclick="exportReport('md')">Export Markdown</button>
+        </div>
+        <div id="scan-msg" class="toast"></div>
+      </div>
+      <div id="scan-summary-box" class="card" style="margin-top:16px; display:none">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; align-items:center">
+          <div>
+            <strong id="sum-title" style="font-size:17px"></strong>
+            <div id="sum-meta" class="subtitle"></div>
+          </div>
+          <button class="btn btn-ghost" onclick="switchView('findings')">Open Findings Explorer →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RF CATCHER & DISH STATION -->
+    <section id="view-rf" class="view">
+      <div class="topbar">
+        <div>
+          <h1>RF Catcher &amp; Dish Station <span class="badge OK" style="vertical-align:middle;margin-left:6px">RX-ONLY</span></h1>
+          <div class="subtitle">Connect an authorized dish + LNB + SDR receiver (RTL-SDR / HackRF / SoapySDR / rtl_tcp) for live spectrum capture</div>
+        </div>
+        <div class="btn-row" style="margin-top:0">
+          <button class="btn" id="btn-rf-once" onclick="runRfCapture()">Capture Snapshot</button>
+          <button class="btn btn-ghost" id="btn-rf-stream" onclick="toggleRfStream()">Start Live Sweep</button>
+        </div>
+      </div>
+
+      <div class="grid-rf">
+        <div class="card">
+          <h3 style="margin-top:0">Receiver &amp; Dish LNB Config</h3>
+          <label>Satellite Band / Dish Preset</label>
+          <select id="rf-preset" onchange="applyRfPreset()"></select>
+
+          <label>Capture Source (Passive RX)</label>
+          <select id="rf-source" onchange="updateRfSourceFields()">
+            <option value="demo">Synthetic Demo Signal (Offline Preview)</option>
+            <option value="rtl_sdr">Live RTL-SDR USB Receiver (rtl_sdr CLI)</option>
+            <option value="rtl_tcp">Passive rtl_tcp Network Stream</option>
+            <option value="file">Offline IQ Capture File (.cu8/.cs8/.cs16/.cf32)</option>
+          </select>
+
+          <label>Satellite RF Center Frequency (MHz)</label>
+          <input type="number" id="rf-freq" step="0.01" value="436.50" oninput="updateIfReadout()" />
+
+          <label>Dish LNB Local Oscillator LO (MHz) <span style="font-weight:400">(0 = direct)</span></label>
+          <input type="number" id="rf-lnb" step="1" value="0" oninput="updateIfReadout()" />
+
+          <div class="if-box">
+            SDR Tuner IF Frequency:<br />
+            <strong id="rf-if-readout">436.500 MHz</strong>
+            <div style="color:var(--muted); font-size:11px; margin-top:2px" id="rf-preset-note">Direct antenna RX</div>
+          </div>
+
+          <div class="grid-2" style="gap:8px; margin-top:6px; margin-bottom:0">
+            <div>
+              <label>Sample Rate (Hz)</label>
+              <input type="number" id="rf-sr" value="2048000" step="100000" />
+            </div>
+            <div>
+              <label>Gain (dB)</label>
+              <input type="number" id="rf-gain" value="32" step="1" />
+            </div>
+          </div>
+
+          <div id="rf-tcp-fields" style="display:none">
+            <label>rtl_tcp Host : Port</label>
+            <div style="display:flex; gap:8px">
+              <input type="text" id="rf-tcp-host" value="127.0.0.1" />
+              <input type="number" id="rf-tcp-port" value="1234" style="width:100px" />
+            </div>
+          </div>
+
+          <div id="rf-file-fields" style="display:none">
+            <label>IQ File Path</label>
+            <input type="text" id="rf-iq-file" placeholder="/path/to/capture.cu8" />
+            <label>IQ Sample Format</label>
+            <select id="rf-iq-fmt">
+              <option value="cu8">cu8 (RTL-SDR unsigned 8-bit)</option>
+              <option value="cs8">cs8 (HackRF signed 8-bit)</option>
+              <option value="cs16">cs16 (Signed 16-bit LE)</option>
+              <option value="cf32">cf32 (GNU Radio float32)</option>
+            </select>
+          </div>
+
+          <label class="chk" style="margin-top:12px"><input type="checkbox" id="rf-save-iq" /> Save captured IQ (.cu8) to captures/</label>
+          <div id="rf-msg" class="toast"></div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:14px">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px">
+              <div>
+                <strong>Spectrum Analyzer (FFT PSD)</strong>
+                <span id="rf-mode-badge" class="badge INFO" style="margin-left:8px">IDLE</span>
+              </div>
+              <div style="font-size:12px; color:var(--muted)" id="rf-metrics">Noise: — · Peak: — · SNR: —</div>
+            </div>
+            <canvas id="spectrum-canvas" width="840" height="230"></canvas>
+            <div style="margin-top:10px; font-size:11.5px; color:var(--muted); margin-bottom:5px">Live Waterfall Spectrogram (Time ↓ · Power: Blue → Cyan → Yellow → Red)</div>
+            <canvas id="waterfall-canvas" width="840" height="150"></canvas>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:0">
+            <div class="card">
+              <h3 style="margin-top:0; font-size:14px">Detected Carrier Peaks</h3>
+              <div style="max-height:190px; overflow-y:auto">
+                <table>
+                  <thead><tr><th>Freq (MHz)</th><th>Power</th><th>SNR</th><th>Est. BW</th></tr></thead>
+                  <tbody id="rf-peaks-body"><tr><td colspan="4" style="color:var(--muted)">No capture yet.</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <h3 style="margin-top:0; font-size:14px">RF Security &amp; Anomaly Alerts</h3>
+              <div id="rf-anomalies" class="subtitle">Run a capture to inspect noise floor, interference, and wideband carrier alerts.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FINDINGS -->
+    <section id="view-findings" class="view">
+      <div class="topbar">
+        <div>
+          <h1>Findings Explorer</h1>
+          <div class="subtitle">Search, filter by severity, inspect SPARTA tactics, evidence, and remediation steps</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <select id="flt-sev" onchange="renderFindings()" style="width:140px">
+            <option value="ALL">All Severities</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="HIGH">HIGH</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="LOW">LOW</option>
+            <option value="INFO">INFO</option>
+          </select>
+          <input type="search" id="flt-search" oninput="renderFindings()" placeholder="Search CVE, SPARTA, file..." style="width:240px" />
+        </div>
+      </div>
+      <div id="findings-container"><div class="card subtitle">No scan results yet. Go to <strong>Security Scanner</strong> to run an assessment.</div></div>
+    </section>
+
+    <!-- THREAT INTEL -->
+    <section id="view-intel" class="view">
+      <div class="topbar">
+        <div>
+          <h1>Threat Intel &amp; Advisory DB</h1>
+          <div class="subtitle">Search offline aerospace/RTOS advisories or query official NIST NVD REST API v2.0 live</div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-top:0">Offline Aerospace Advisory DB</h3>
+          <div style="display:flex; gap:8px">
+            <input type="search" id="adv-q" placeholder="vxworks, openssl, cfs, yamcs..." />
+            <button class="btn" onclick="searchAdvisories()">Search</button>
+          </div>
+          <div id="adv-results" style="margin-top:14px; max-height:420px; overflow-y:auto"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Live NIST NVD v2.0 Lookup</h3>
+          <div style="display:flex; gap:8px">
+            <input type="search" id="nvd-q" placeholder="freertos, satcom, u-boot..." />
+            <button class="btn" onclick="searchNvd()">Query NVD</button>
+          </div>
+          <div id="nvd-results" style="margin-top:14px; max-height:420px; overflow-y:auto" class="subtitle">Live read-only HTTPS lookup against services.nvd.nist.gov</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ECOSYSTEM -->
+    <section id="view-ecosystem" class="view">
+      <div class="topbar">
+        <div>
+          <h1>Ecosystem &amp; Hardware Doctor</h1>
+          <div class="subtitle">License-preserving open-source satellite &amp; security tool integrations + connected SDR RX hardware</div>
+        </div>
+        <button class="btn btn-ghost" onclick="loadStatus()">Refresh Status</button>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <h3 style="margin-top:0">SDR / Dish Receiver Hardware Status</h3>
+        <div id="eco-sdr" class="subtitle">Loading...</div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Open-Source Security Tool Adapters</h3>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>Status</th><th>Tool</th><th>License</th><th>Mode</th><th>Role</th><th>Install / Path</th></tr></thead>
+            <tbody id="eco-tools-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<script>
+let LAST_SCAN = null;
+let RF_PRESETS = [];
+let RF_TIMER = null;
+let WATERFALL_ROW = 0;
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function switchView(name) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+  document.getElementById("view-" + name).classList.add("active");
+  document.querySelector(`.nav-btn[data-view="${name}"]`).classList.add("active");
+}
+document.querySelectorAll(".nav-btn").forEach(btn => {
+  btn.addEventListener("click", () => switchView(btn.dataset.view));
+});
+
+function setToast(id, msg, ok = false) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.className = "toast " + (ok ? "ok" : "err");
+}
+
+async function loadStatus() {
+  const resp = await fetch("/api/status");
+  const data = await resp.json();
+  document.getElementById("scan-target").value = document.getElementById("scan-target").value || data.default_target;
+  document.getElementById("ov-tools").textContent = `${data.tools_installed}/${data.tools.length}`;
+  document.getElementById("ov-sdr").textContent = `${data.sdr.installed_count} SDR tool(s) detected · RX-Only`;
+
+  const tbody = document.getElementById("eco-tools-body");
+  tbody.innerHTML = data.tools.map(t => `
+    <tr>
+      <td><span class="badge ${t.installed === 'YES' ? 'OK' : 'INFO'}">${t.installed === 'YES' ? 'INSTALLED' : 'OPTIONAL'}</span></td>
+      <td><a href="${esc(t.github_url)}" target="_blank" style="color:var(--accent);text-decoration:none;font-weight:700">${esc(t.name)}</a></td>
+      <td>${esc(t.license)}</td>
+      <td>${esc(t.supports_scan)}</td>
+      <td style="color:var(--muted)">${esc(t.purpose)}</td>
+      <td style="font-family:monospace;font-size:11.5px">${t.installed === 'YES' ? esc(t.path) : esc(t.install_hint)}</td>
+    </tr>
+  `).join("");
+
+  const sdrBox = document.getElementById("eco-sdr");
+  const devHtml = data.sdr.detected_devices.length
+    ? data.sdr.detected_devices.map(d => `<div><span class="badge OK">DEVICE</span> ${esc(d)}</div>`).join("")
+    : `<div style="margin-bottom:8px">No physical SDR USB receiver currently attached. Use <strong>Synthetic Demo Signal</strong> or <strong>Offline IQ File</strong> mode, or connect an RTL-SDR / HackRF / SoapySDR receiver to your dish LNB.</div>`;
+  const toolBadges = data.sdr.tools.map(t => `<span class="badge ${t.installed ? 'OK' : 'INFO'}" style="margin:3px">${esc(t.binary)}: ${t.installed ? 'OK' : 'missing'}</span>`).join("");
+  sdrBox.innerHTML = devHtml + `<div style="margin-top:6px">${toolBadges}</div>`;
+}
+
+async function loadRfPresets() {
+  const resp = await fetch("/api/rf/presets");
+  const data = await resp.json();
+  RF_PRESETS = data.presets || [];
+  const sel = document.getElementById("rf-preset");
+  sel.innerHTML = RF_PRESETS.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  sel.value = "uhf_cubesat";
+  applyRfPreset();
+}
+
+function applyRfPreset() {
+  const p = RF_PRESETS.find(x => x.id === document.getElementById("rf-preset").value);
+  if (!p) return;
+  document.getElementById("rf-freq").value = p.rf_freq_mhz;
+  document.getElementById("rf-lnb").value = p.lnb_lo_mhz;
+  document.getElementById("rf-sr").value = p.sample_rate_hz;
+  document.getElementById("rf-preset-note").textContent = p.notes;
+  updateIfReadout();
+}
+
+function updateIfReadout() {
+  const rf = parseFloat(document.getElementById("rf-freq").value || "0");
+  const lo = parseFloat(document.getElementById("rf-lnb").value || "0");
+  const ifFreq = lo > 0 ? Math.abs(rf - lo) : rf;
+  document.getElementById("rf-if-readout").textContent = `${ifFreq.toFixed(3)} MHz` + (lo > 0 ? `  (|${rf} − ${lo}|)` : "  (Direct)");
+}
+
+function updateRfSourceFields() {
+  const src = document.getElementById("rf-source").value;
+  document.getElementById("rf-tcp-fields").style.display = src === "rtl_tcp" ? "block" : "none";
+  document.getElementById("rf-file-fields").style.display = src === "file" ? "block" : "none";
+}
+
+function turboColor(t) {
+  t = Math.max(0, Math.min(1, t));
+  const r = Math.round(255 * Math.min(1, Math.max(0, 1.5 - Math.abs(4 * t - 3))));
+  const g = Math.round(255 * Math.min(1, Math.max(0, 1.5 - Math.abs(4 * t - 2))));
+  const b = Math.round(255 * Math.min(1, Math.max(0, 1.5 - Math.abs(4 * t - 1))));
+  return [r, g, b];
+}
+
+function drawSpectrumAndWaterfall(data) {
+  const sc = document.getElementById("spectrum-canvas");
+  const ctx = sc.getContext("2d");
+  const w = sc.width, h = sc.height;
+  ctx.fillStyle = "#050a15";
+  ctx.fillRect(0, 0, w, h);
+
+  const psd = data.psd_dbfs || [];
+  const freqs = data.freqs_mhz || [];
+  if (!psd.length) return;
+  const minDb = -85, maxDb = 0;
+
+  // Grid
+  ctx.strokeStyle = "rgba(56,189,248,0.12)";
+  ctx.lineWidth = 1;
+  ctx.fillStyle = "#6f86b0";
+  ctx.font = "11px monospace";
+  for (let db = -80; db <= 0; db += 20) {
+    const y = h - 22 - ((db - minDb) / (maxDb - minDb)) * (h - 32);
+    ctx.beginPath(); ctx.moveTo(42, y); ctx.lineTo(w - 10, y); ctx.stroke();
+    ctx.fillText(`${db}dB`, 4, y + 4);
+  }
+
+  // Noise floor dashed line
+  const nfY = h - 22 - ((Math.max(minDb, Math.min(maxDb, data.noise_floor_dbfs)) - minDb) / (maxDb - minDb)) * (h - 32);
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = "rgba(247,201,72,0.55)";
+  ctx.beginPath(); ctx.moveTo(42, nfY); ctx.lineTo(w - 10, nfY); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // PSD line + gradient area
+  const plotW = w - 52;
+  const plotH = h - 32;
+  ctx.beginPath();
+  psd.forEach((v, i) => {
+    const x = 42 + (i / (psd.length - 1)) * plotW;
+    const clamped = Math.max(minDb, Math.min(maxDb, v));
+    const y = h - 22 - ((clamped - minDb) / (maxDb - minDb)) * plotH;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  ctx.lineTo(42 + plotW, h - 22);
+  ctx.lineTo(42, h - 22);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 10, 0, h - 22);
+  grad.addColorStop(0, "rgba(56,189,248,0.42)");
+  grad.addColorStop(1, "rgba(56,189,248,0.02)");
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Frequency labels
+  ctx.fillStyle = "#8ea4cc";
+  const ticks = 5;
+  for (let i = 0; i <= ticks; i++) {
+    const idx = Math.floor((i / ticks) * (freqs.length - 1));
+    const x = 42 + (i / ticks) * plotW;
+    ctx.fillText(freqs[idx].toFixed(3), Math.max(40, x - 24), h - 6);
+  }
+
+  // Waterfall scrolling row
+  const wc = document.getElementById("waterfall-canvas");
+  const wctx = wc.getContext("2d");
+  const ww = wc.width, wh = wc.height;
+  const imgData = wctx.getImageData(0, 0, ww, wh - 2);
+  wctx.putImageData(imgData, 0, 2);
+  const row = wctx.createImageData(ww, 2);
+  for (let x = 0; x < ww; x++) {
+    const bin = Math.floor((x / ww) * psd.length);
+    const t = (psd[bin] - (data.noise_floor_dbfs - 4)) / 42.0;
+    const [r, g, b] = turboColor(t);
+    for (let y = 0; y < 2; y++) {
+      const off = (y * ww + x) * 4;
+      row.data[off] = r; row.data[off + 1] = g; row.data[off + 2] = b; row.data[off + 3] = 255;
+    }
+  }
+  wctx.putImageData(row, 0, 0);
+}
+
+async function runRfCapture() {
+  const payload = {
+    source: document.getElementById("rf-source").value,
+    rf_freq_mhz: parseFloat(document.getElementById("rf-freq").value),
+    lnb_lo_mhz: parseFloat(document.getElementById("rf-lnb").value),
+    sample_rate_hz: parseInt(document.getElementById("rf-sr").value, 10),
+    gain_db: parseFloat(document.getElementById("rf-gain").value),
+    rtl_tcp_host: document.getElementById("rf-tcp-host").value,
+    rtl_tcp_port: parseInt(document.getElementById("rf-tcp-port").value, 10),
+    iq_file: document.getElementById("rf-iq-file").value,
+    iq_format: document.getElementById("rf-iq-fmt").value,
+    save_iq: document.getElementById("rf-save-iq").checked,
+  };
+  try {
+    const resp = await fetch("/api/rf/capture", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      setToast("rf-msg", data.error || "Capture failed", false);
+      if (RF_TIMER) toggleRfStream();
+      return;
+    }
+    document.getElementById("rf-mode-badge").textContent = data.source === "demo" ? "DEMO SIGNAL" : "LIVE RX";
+    document.getElementById("rf-mode-badge").className = "badge " + (data.source === "demo" ? "MEDIUM" : "OK");
+    document.getElementById("rf-metrics").textContent =
+      `Noise: ${data.noise_floor_dbfs} dBFS · Peak: ${data.peak_power_dbfs} dBFS @ ${data.peak_freq_mhz} MHz · SNR: ${data.peak_snr_db} dB`;
+    drawSpectrumAndWaterfall(data);
+
+    document.getElementById("rf-peaks-body").innerHTML = (data.peaks || []).length
+      ? data.peaks.map(p => `<tr><td><strong>${p.freq_mhz.toFixed(4)}</strong></td><td>${p.power_dbfs} dBFS</td><td style="color:var(--ok)">${p.snr_db} dB</td><td>${p.est_bw_khz} kHz</td></tr>`).join("")
+      : `<tr><td colspan="4" style="color:var(--muted)">No peaks above noise + 8 dB threshold.</td></tr>`;
+
+    document.getElementById("rf-anomalies").innerHTML = (data.anomalies || []).length
+      ? data.anomalies.map(a => `<div style="margin-bottom:8px"><span class="badge ${esc(a.severity)}">${esc(a.severity)}</span> <strong>${esc(a.title)}</strong><div style="font-size:12px;color:var(--muted)">${esc(a.detail)}</div></div>`).join("")
+      : `<div style="color:var(--ok)">No wideband interference or noise-floor anomalies detected.</div>`;
+
+    document.getElementById("ov-peaks").textContent = (data.peaks || []).length;
+    document.getElementById("ov-rf-mode").textContent = data.mode_label;
+    const savedMsg = data.saved_iq_path ? ` · Saved IQ: ${data.saved_iq_path}` : "";
+    setToast("rf-msg", `${data.mode_label} (${data.samples_analyzed} samples)${savedMsg}`, true);
+  } catch (e) {
+    setToast("rf-msg", String(e), false);
+  }
+}
+
+function toggleRfStream() {
+  const btn = document.getElementById("btn-rf-stream");
+  if (RF_TIMER) {
+    clearInterval(RF_TIMER);
+    RF_TIMER = null;
+    btn.textContent = "Start Live Sweep";
+    btn.className = "btn btn-ghost";
+  } else {
+    runRfCapture();
+    RF_TIMER = setInterval(runRfCapture, 900);
+    btn.textContent = "Stop Sweep";
+    btn.className = "btn btn-danger";
+  }
+}
+
+async function quickRunDemo() {
+  switchView("scanner");
+  await runSecurityScan();
+}
+
+async function runSecurityScan() {
+  const target = document.getElementById("scan-target").value.trim();
+  const modules = Array.from(document.querySelectorAll("#scan-modules input:checked")).map(c => c.value);
+  const btn = document.getElementById("btn-run-scan");
+  btn.disabled = true; btn.textContent = "Scanning...";
+  try {
+    const resp = await fetch("/api/scan", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        target,
+        modules,
+        min_severity: document.getElementById("scan-min-sev").value,
+        live_cve: document.getElementById("scan-live-cve").checked,
+        integrate_auto: document.getElementById("scan-integrate").checked,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      setToast("scan-msg", data.error || "Scan failed", false);
+      return;
+    }
+    LAST_SCAN = data;
+    updateOverview(data);
+    renderFindings();
+    document.getElementById("scan-summary-box").style.display = "block";
+    document.getElementById("sum-title").textContent = `Risk Score: ${data.summary.risk_score}/100 [${data.summary.risk_rating}] — ${data.summary.total_findings} Findings`;
+    document.getElementById("sum-meta").textContent = `Inspected ${data.metadata.files_inspected} file(s) in ${data.metadata.duration_ms} ms · Modules: ${data.metadata.modules_executed.join(", ")}`;
+    const notes = (data.metadata.notes || []).join(" | ");
+    setToast("scan-msg", `Scan completed successfully.${notes ? " " + notes : ""}`, true);
+  } catch (e) {
+    setToast("scan-msg", String(e), false);
+  } finally {
+    btn.disabled = false; btn.textContent = "Launch Assessment";
+  }
+}
+
+function updateOverview(data) {
+  const s = data.summary;
+  const sc = s.severity_counts || {};
+  document.getElementById("ov-risk").textContent = `${s.risk_score}/100`;
+  document.getElementById("ov-risk").style.color = s.risk_score >= 80 ? "var(--crit)" : s.risk_score >= 60 ? "var(--high)" : s.risk_score >= 35 ? "var(--med)" : "var(--ok)";
+  document.getElementById("ov-rating").textContent = `Rating: ${s.risk_rating}`;
+  document.getElementById("ov-total").textContent = s.total_findings;
+  document.getElementById("ov-crit-high").textContent = `CRIT: ${sc.CRITICAL || 0} · HIGH: ${sc.HIGH || 0} · MED: ${sc.MEDIUM || 0}`;
+
+  const cats = Object.entries(s.category_counts || {}).slice(0, 6);
+  const max = Math.max(...cats.map(([,v]) => v), 1);
+  document.getElementById("ov-cats").innerHTML = cats.map(([k,v]) => `
+    <div class="bar-row">
+      <div class="bar-lbl" title="${esc(k)}">${esc(k)}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.round(v/max*100)}%"></div></div>
+      <strong style="width:24px;text-align:right">${v}</strong>
+    </div>
+  `).join("") || "No categorized findings.";
+}
+
+function renderFindings() {
+  const box = document.getElementById("findings-container");
+  if (!LAST_SCAN || !(LAST_SCAN.findings || []).length) {
+    box.innerHTML = `<div class="card subtitle">No scan findings available yet.</div>`;
+    return;
+  }
+  const sev = document.getElementById("flt-sev").value;
+  const q = document.getElementById("flt-search").value.trim().toLowerCase();
+  const items = LAST_SCAN.findings.filter(f => {
+    if (sev !== "ALL" && f.severity !== sev) return false;
+    if (q) {
+      const hay = `${f.id} ${f.title} ${f.sparta_id} ${f.target} ${f.category} ${f.evidence} ${f.source_tool}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  box.innerHTML = items.map((f, i) => `
+    <div class="finding ${esc(f.severity)} ${i < 2 ? 'open' : ''}">
+      <div class="finding-head" onclick="this.parentElement.classList.toggle('open')">
+        <div>
+          <span class="badge ${esc(f.severity)}">${esc(f.severity)}</span>
+          <strong>${esc(f.id)}</strong> &mdash; ${esc(f.title)}
+        </div>
+        <div class="subtitle" style="margin:0;white-space:nowrap">CVSS~: ${esc(f.cvss_score)} · ${esc(f.sparta_id || '')}</div>
+      </div>
+      <div class="finding-body">
+        <div class="subtitle" style="margin-top:8px">
+          <strong>Target:</strong> ${esc(f.target)} ${f.location ? `(${esc(f.location)})` : ''} &nbsp;|&nbsp;
+          <strong>Source:</strong> ${esc(f.source_tool)} &nbsp;|&nbsp;
+          <strong>Ref:</strong> ${esc(f.standard_ref || 'N/A')}
+        </div>
+        <p style="margin:8px 0">${esc(f.description)}</p>
+        <div class="code">Evidence: ${esc(f.evidence)}</div>
+        <div class="fix"><strong>Remediation:</strong> ${esc(f.remediation)}</div>
+      </div>
+    </div>
+  `).join("") || `<div class="card subtitle">No findings match the current filter.</div>`;
+}
+
+function exportReport(fmt) {
+  if (!LAST_SCAN) {
+    setToast("scan-msg", "Run a scan first before exporting reports.", false);
+    return;
+  }
+  window.location.href = `/api/export?format=${encodeURIComponent(fmt)}`;
+}
+
+async function searchAdvisories() {
+  const q = document.getElementById("adv-q").value.trim();
+  const resp = await fetch(`/api/advisories?q=${encodeURIComponent(q)}`);
+  const data = await resp.json();
+  document.getElementById("adv-results").innerHTML = (data.advisories || []).map(a => `
+    <div style="padding:10px 0; border-bottom:1px solid var(--border)">
+      <div><span class="badge ${esc(a.severity)}">${esc(a.severity)}</span> <strong>${esc(a.id)}</strong></div>
+      <div style="font-weight:700; margin:3px 0">${esc(a.title)}</div>
+      <div class="subtitle">Affected &lt; ${esc(a.affected_below)} · ${esc(a.standard_ref)}</div>
+    </div>
+  `).join("") || `<div class="subtitle">No local advisories matched.</div>`;
+}
+
+async function searchNvd() {
+  const q = document.getElementById("nvd-q").value.trim();
+  if (!q) return;
+  const el = document.getElementById("nvd-results");
+  el.innerHTML = "Querying services.nvd.nist.gov...";
+  const resp = await fetch(`/api/nvd?q=${encodeURIComponent(q)}&limit=6`);
+  const data = await resp.json();
+  el.innerHTML = `<div class="subtitle" style="margin-bottom:8px">${esc(data.note)}</div>` +
+    (data.entries || []).map(e => `
+      <div style="padding:10px 0; border-bottom:1px solid var(--border)">
+        <div><span class="badge HIGH">CVSS ${esc(e.cvss)}</span> <strong>${esc(e.id)}</strong> <span class="subtitle">(${esc(e.published)})</span></div>
+        <div style="font-size:12.5px; color:var(--muted); margin-top:4px">${esc(e.description)}</div>
+      </div>
+    `).join("");
+}
+
+loadStatus();
+loadRfPresets();
+searchAdvisories();
+</script>
+</body>
+</html>

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "satvuln-scanner"
-version = "2.0.0"
-description = "Aerospace & government-ready defensive satellite, PCAP/CCSDS protocol, firmware, RF/TLE, and ground-segment security platform."
+version = "3.0.0"
+description = "Commercial-grade defensive satellite security platform with Mission Control GUI and passive RX-only RF/SDR spectrum & dish/LNB analyzer."
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}

@@ -1,11 +1,43 @@
-# SatVulnScan v2.0
+# SatVulnScan Pro v3.0
 
-**Aerospace & Government-Ready Defensive Satellite Security Assessment Platform**  
-Zero mandatory dependencies (pure Python standard library) + clean, license-preserving adapters for the leading open-source satellite & security tools on GitHub.
+**Commercial-Grade Aerospace Security & Passive RF Operations Suite**  
+Zero mandatory dependencies (pure Python standard library) + full **Mission Control Web/Desktop GUI** + **Passive Receive-Only (RX) Dish/LNB & SDR Spectrum Catcher** + clean, license-preserving adapters for 11 industry-standard open-source GitHub tools.
 
-> **Authorized Defensive Use Only:** Designed for space agencies, CubeSat teams, satellite manufacturers, defense contractors, and authorized security auditors. Performs static analysis, offline/real PCAP & KISS/AX.25 dissection, firmware auditing, SBOM/live-CVE checking, and opt-in single-host read-only checks. **No exploitation, jamming, spoofing, or unauthorized orbital/RF transmission.**
+> **Authorized Defensive & RX-Only Use:** Designed for space agencies, satellite operators, CubeSat teams, defense contractors, universities, and authorized auditors. RF capture is **strictly receive-only (RX)** — zero transmit (TX), jamming, spoofing, or decryption bypass capabilities.
 
-## Real-World Capabilities (v2.0)
+## Launch Mission Control GUI (v3.0)
+
+```bash
+python3 -m satvuln gui
+# Opens http://127.0.0.1:8765/ automatically with:
+#  - Command Overview (Risk Score, Categories, Readiness)
+#  - Security Scanner (All 6 modules + Live OSV.dev + OSS adapters + 1-click SARIF/HTML/JSON/MD export)
+#  - RF Catcher & Dish Station (FFT Spectrum + Turbo Waterfall + LNB IF Calculator + RX capture)
+#  - Findings Explorer (SPARTA tactics, CVSS v3.1, Evidence, Remediation)
+#  - Threat Intel Hub (Offline Aerospace DB + Live NIST NVD v2.0 CVE Search)
+#  - Ecosystem & Hardware Doctor (SDR USB probe + 11 OSS tool adapters)
+```
+
+### CLI Passive RF / Dish LNB Capture (RX-Only)
+
+```bash
+# Detect attached SDR hardware & drivers (RTL-SDR, HackRF, Airspy, SoapySDR, gr-satellites)
+python3 -m satvuln rf-capture --detect
+
+# Ku-Band Dish (11.2 GHz RF, Universal 9750 MHz LO -> 1450 MHz SDR IF)
+python3 -m satvuln rf-capture --source rtl_sdr --freq-mhz 11200 --lnb-lo-mhz 9750 --save-dir captures
+
+# Passive rtl_tcp network receiver stream
+python3 -m satvuln rf-capture --source rtl_tcp --tcp-host 127.0.0.1 --tcp-port 1234 --freq-mhz 436.5
+
+# Offline IQ file analysis (.cu8, .cs8, .cs16, .cf32)
+python3 -m satvuln rf-capture --source file --iq-file captures/sample.cu8 --iq-format cu8
+
+# Clearly labeled offline demo signal
+python3 -m satvuln rf-capture --source demo --freq-mhz 436.5 --save-dir captures
+```
+
+## Real-World Capabilities
 
 | Module / Capability | What It Does in Real Assessments |
 | :--- | :--- |
