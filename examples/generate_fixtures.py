@@ -101,6 +101,24 @@ def generate(output_dir: Path) -> None:
     }
     (output_dir / "sample_sbom.json").write_text(json.dumps(sbom, indent=2), encoding="utf-8")
 
+    # 6. Synthetic classic libpcap (.pcap) containing Ethernet + IPv4 + UDP (port 2010) CCSDS TC packet
+    udp_payload = _build_ccsds_packet(pkt_type=1, sec_hdr=0, apid=0x105, seq_count=7, payload=b"TC_DEMO_PING_NO_SDLS")
+    udp_hdr = struct.pack(">HHHH", 50000, 2010, 8 + len(udp_payload), 0)
+    ip_total_len = 20 + len(udp_hdr) + len(udp_payload)
+    ip_hdr = struct.pack("!BBHHHBBH4s4s", 0x45, 0, ip_total_len, 1, 0, 64, 17, 0, b"\x0a\x00\x00\x02", b"\x0a\x00\x00\x03")
+    eth_hdr = b"\x00\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\x08\x00"
+    frame = eth_hdr + ip_hdr + udp_hdr + udp_payload
+    pcap_global = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+    pcap_pkt_hdr = struct.pack("<IIII", 1700000000, 0, len(frame), len(frame))
+    (output_dir / "sample_ground_link.pcap").write_bytes(pcap_global + pcap_pkt_hdr + frame)
+
+    # 7. Synthetic KISS-framed AX.25 CubeSat beacon capture
+    dst_call = bytes([(ord(c) << 1) for c in "CQ    "] + [0x60])
+    src_call = bytes([(ord(c) << 1) for c in "SAT01 "] + [0x61])  # LSB=1 terminates address field
+    ax25_frame = dst_call + src_call + b"\x03\xf0" + b"BEACON:BAT=8.1V;MODE=NOMINAL;TEMP=19C"
+    kiss_stream = b"\xc0\x00" + ax25_frame + b"\xc0"
+    (output_dir / "sample_cubesat.kiss").write_bytes(kiss_stream)
+
 
 if __name__ == "__main__":
     generate(Path(__file__).resolve().parent / "lab_mission")

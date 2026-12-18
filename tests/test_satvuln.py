@@ -1,4 +1,4 @@
-"""Comprehensive unit and integration tests for SatVulnScan."""
+"""Comprehensive unit and integration tests for SatVulnScan v2.0."""
 
 from __future__ import annotations
 
@@ -15,11 +15,13 @@ if str(ROOT) not in sys.path:
 from examples.generate_fixtures import generate as generate_fixtures
 from satvuln.cli import main as cli_main
 from satvuln.engine import compute_risk_score, finalize_result, run_scan
+from satvuln.integrations import TOOL_REGISTRY, get_tool_status
 from satvuln.knowledge_base import match_advisories
 from satvuln.models import Confidence, Finding, ScanMetadata, Severity, parse_semver, redact_sensitive
 from satvuln.reporting.html_report import render_html_report
 from satvuln.reporting.json_report import render_json_report
 from satvuln.reporting.markdown_report import render_markdown_report
+from satvuln.reporting.sarif_report import render_sarif_report
 from satvuln.scanners.ground_segment import _is_single_host_target
 from satvuln.scanners.rf_config_audit import _tle_checksum_valid
 
@@ -60,7 +62,7 @@ class TestSatVulnScan(unittest.TestCase):
         with self.assertRaises(PermissionError):
             run_scan(str(self.fixture_dir), live_host="127.0.0.1", authorized=False)
 
-    def test_full_scan_detects_all_domains(self) -> None:
+    def test_full_scan_detects_all_domains_including_pcap_and_sparta(self) -> None:
         result = run_scan(str(self.fixture_dir))
         ids = {f.id for f in result.findings}
 
@@ -68,6 +70,10 @@ class TestSatVulnScan(unittest.TestCase):
         self.assertIn("SAT-PROTO-CCSDS-TC-NO-SECHDR", ids)
         self.assertIn("SAT-PROTO-CCSDS-TC-CLEARTEXT", ids)
         self.assertIn("SAT-PROTO-CCSDS-SEQ-REUSE", ids)
+
+        # Real PCAP & KISS/AX.25 checks
+        self.assertIn("SAT-PCAP-SENSITIVE-SERVICE-TRAFFIC", ids)
+        self.assertIn("SAT-PROTO-AX25-CLEARTEXT", ids)
 
         # Firmware checks
         self.assertIn("SAT-FW-LOW-ENTROPY", ids)
@@ -96,12 +102,16 @@ class TestSatVulnScan(unittest.TestCase):
         self.assertIn("SAT-ADV-YAMCS-LEGACY", ids)
         self.assertIn("SAT-SC-SBOM-NO-HASHES", ids)
 
+        # Every non-INFO finding should carry SPARTA mapping and CVSS triage score
+        for f in result.findings:
+            self.assertTrue(bool(f.sparta_id))
+            self.assertTrue(bool(f.sparta_tactic))
+            if f.severity != Severity.INFO:
+                self.assertGreater(f.cvss_score, 0.0)
+            self.assertNotIn("FAKE_DEMO_TEST_KEY_0000", f.evidence)
+
         self.assertGreaterEqual(result.risk_score, 80)
         self.assertEqual(result.risk_rating, "CRITICAL")
-
-        # Verify evidence never prints the raw dummy secret in full
-        for f in result.findings:
-            self.assertNotIn("FAKE_DEMO_TEST_KEY_0000", f.evidence)
 
     def test_dedup_and_scoring(self) -> None:
         sample = Finding(
@@ -119,22 +129,34 @@ class TestSatVulnScan(unittest.TestCase):
         )
         res = finalize_result(ScanMetadata(target_path="a.bin"), [sample, sample])
         self.assertEqual(len(res.findings), 1)
+        self.assertTrue(bool(res.findings[0].sparta_id))
         score, rating = compute_risk_score([sample])
         self.assertGreaterEqual(score, 52)
         self.assertIn(rating, {"MODERATE", "HIGH", "CRITICAL"})
 
-    def test_reports_render_cleanly(self) -> None:
+    def test_reports_including_sarif_render_cleanly(self) -> None:
         result = run_scan(str(self.fixture_dir))
         js = render_json_report(result)
         parsed = json.loads(js)
         self.assertEqual(parsed["summary"]["total_findings"], len(result.findings))
 
+        sarif = json.loads(render_sarif_report(result))
+        self.assertEqual(sarif["version"], "2.1.0")
+        self.assertEqual(len(sarif["runs"][0]["results"]), len(result.findings))
+
         md = render_markdown_report(result)
         self.assertIn("# SatVulnScan Security Assessment Report", md)
+        self.assertIn("SPARTA", md)
 
         ht = render_html_report(result)
         self.assertIn("<!DOCTYPE html>", ht)
-        self.assertIn("SatVulnScan", ht)
+        self.assertIn("SPARTA:", ht)
+
+    def test_tool_registry_and_doctor_cli(self) -> None:
+        self.assertGreaterEqual(len(TOOL_REGISTRY), 10)
+        statuses = get_tool_status()
+        self.assertEqual(len(statuses), len(TOOL_REGISTRY))
+        self.assertEqual(cli_main(["doctor"]), 0)
 
     def test_cli_end_to_end_and_fail_on_gate(self) -> None:
         out_dir = Path(self._tmp.name) / "reports"
@@ -149,6 +171,8 @@ class TestSatVulnScan(unittest.TestCase):
                 str(out_dir / "r.md"),
                 "--html",
                 str(out_dir / "r.html"),
+                "--sarif",
+                str(out_dir / "r.sarif"),
                 "--fail-on",
                 "HIGH",
             ]
@@ -157,6 +181,7 @@ class TestSatVulnScan(unittest.TestCase):
         self.assertTrue((out_dir / "r.json").exists())
         self.assertTrue((out_dir / "r.md").exists())
         self.assertTrue((out_dir / "r.html").exists())
+        self.assertTrue((out_dir / "r.sarif").exists())
 
 
 if __name__ == "__main__":

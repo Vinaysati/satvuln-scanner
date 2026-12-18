@@ -64,6 +64,10 @@ class Finding:
     remediation: str
     standard_ref: str = ""
     location: str = ""
+    sparta_id: str = ""
+    sparta_tactic: str = ""
+    cvss_score: float = 0.0
+    source_tool: str = "satvuln-native"
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def dedup_key(self) -> str:
@@ -82,8 +86,10 @@ class ScanMetadata:
     scan_time_utc: str = field(
         default_factory=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     )
-    scanner_version: str = "1.0.0"
+    scanner_version: str = "2.0.0"
     modules_executed: List[str] = field(default_factory=list)
+    integrations_executed: List[str] = field(default_factory=list)
+    live_cve_enabled: bool = False
     files_inspected: int = 0
     bytes_inspected: int = 0
     duration_ms: float = 0.0

@@ -1,12 +1,14 @@
-"""Core orchestration, deduplication, and calibrated risk scoring engine."""
+"""Core orchestration, deduplication, SPARTA enrichment, and calibrated risk scoring engine."""
 
 from __future__ import annotations
 
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Iterable, List, Optional, Set
+from typing import Iterable, List, Optional, Set, Tuple
 
+from satvuln.integrations import run_integrations
+from satvuln.intel import query_osv_batch
 from satvuln.models import Finding, ScanMetadata, ScanResult, Severity
 from satvuln.scanners.firmware_audit import FIRMWARE_EXTENSIONS, scan_firmware_file
 from satvuln.scanners.ground_segment import (
@@ -14,11 +16,13 @@ from satvuln.scanners.ground_segment import (
     audit_authorized_endpoint,
     scan_ground_config,
 )
+from satvuln.scanners.pcap_audit import PCAP_EXTENSIONS, scan_pcap_file
 from satvuln.scanners.protocol_audit import PROTOCOL_EXTENSIONS, scan_protocol_file
 from satvuln.scanners.rf_config_audit import RF_EXTENSIONS, scan_rf_config
-from satvuln.scanners.supply_chain import scan_supply_chain_file
+from satvuln.scanners.supply_chain import extract_components_from_file, scan_supply_chain_file
+from satvuln.sparta import enrich_finding
 
-ALL_MODULES = ("protocol", "firmware", "ground", "rf", "supply_chain")
+ALL_MODULES = ("protocol", "pcap", "firmware", "ground", "rf", "supply_chain")
 
 IGNORED_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".pytest_cache"}
 
@@ -43,8 +47,7 @@ def compute_risk_score(findings: List[Finding]) -> tuple[int, str]:
         return 0, "MINIMAL"
 
     raw = 0.0
-    # Diminishing returns prevent 20 low findings from artificially matching 1 critical finding.
-    for sev_rank, group_sev in enumerate((Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW), start=0):
+    for group_sev in (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW):
         sev_items = [f for f in findings if f.severity == group_sev]
         for idx, f in enumerate(sev_items):
             decay = 1.0 / (1.0 + 0.35 * idx)
@@ -52,7 +55,6 @@ def compute_risk_score(findings: List[Finding]) -> tuple[int, str]:
 
     score = min(100, int(round(100 * (1 - pow(2.718281828, -raw / 42.0)))))
 
-    # Floor guardrails so critical/high findings are never visually underrated.
     has_critical = any(f.severity == Severity.CRITICAL for f in findings)
     has_high = any(f.severity == Severity.HIGH for f in findings)
     if has_critical:
@@ -75,17 +77,18 @@ def compute_risk_score(findings: List[Finding]) -> tuple[int, str]:
 
 
 def finalize_result(metadata: ScanMetadata, raw_findings: List[Finding]) -> ScanResult:
-    """Deduplicate, sort, score, and aggregate scan findings."""
+    """Enrich with SPARTA/CVSS, deduplicate, sort, score, and aggregate scan findings."""
     seen: Set[str] = set()
     deduped: List[Finding] = []
     for f in raw_findings:
+        enrich_finding(f)
         key = f.dedup_key()
         if key in seen:
             continue
         seen.add(key)
         deduped.append(f)
 
-    deduped.sort(key=lambda f: (-f.severity.rank, -f.confidence.factor, f.id, f.target))
+    deduped.sort(key=lambda f: (-f.severity.rank, -f.cvss_score, -f.confidence.factor, f.id, f.target))
 
     sev_counts = {s.value: 0 for s in Severity}
     for f in deduped:
@@ -113,8 +116,10 @@ def run_scan(
     live_host: Optional[str] = None,
     live_ports: Optional[List[int]] = None,
     authorized: bool = False,
+    integrations: Optional[List[str]] = None,
+    live_cve: bool = False,
 ) -> ScanResult:
-    """Execute selected SatVulnScan modules across a target file or directory."""
+    """Execute selected SatVulnScan modules, optional live CVE lookup, and external tool adapters."""
     start = time.perf_counter()
     enabled = set(modules) if modules else set(ALL_MODULES)
     invalid = enabled - set(ALL_MODULES)
@@ -125,9 +130,11 @@ def run_scan(
     metadata = ScanMetadata(
         target_path=str(path),
         modules_executed=sorted(enabled),
+        live_cve_enabled=live_cve,
     )
 
     all_findings: List[Finding] = []
+    discovered_packages: List[Tuple[str, str, str]] = []
 
     if path.exists():
         for file_path in _iter_files(path):
@@ -138,6 +145,11 @@ def run_scan(
 
             if "protocol" in enabled and (suffix in PROTOCOL_EXTENSIONS):
                 f_list, b = scan_protocol_file(file_path)
+                all_findings.extend(f_list)
+                file_bytes = max(file_bytes, b)
+
+            if "pcap" in enabled and (suffix in PCAP_EXTENSIONS):
+                f_list, b = scan_pcap_file(file_path)
                 all_findings.extend(f_list)
                 file_bytes = max(file_bytes, b)
 
@@ -164,8 +176,24 @@ def run_scan(
                 f_list, b = scan_supply_chain_file(file_path)
                 all_findings.extend(f_list)
                 file_bytes = max(file_bytes, b)
+                if live_cve:
+                    for comp_name, ver, _ in extract_components_from_file(file_path):
+                        discovered_packages.append((comp_name, ver, str(file_path)))
 
             metadata.bytes_inspected += file_bytes
+
+        # Optional real-time OSV.dev CVE batch query (strictly opt-in via --live-cve)
+        if live_cve and discovered_packages:
+            osv_findings, note = query_osv_batch(discovered_packages)
+            all_findings.extend(osv_findings)
+            metadata.notes.append(note)
+
+        # Optional open-source tool integration adapters (--integrate auto|tool1,tool2)
+        if integrations:
+            ext_findings, executed, notes = run_integrations(str(path), integrations)
+            all_findings.extend(ext_findings)
+            metadata.integrations_executed.extend(executed)
+            metadata.notes.extend(notes)
     elif not live_host:
         raise FileNotFoundError(f"Target path does not exist: {target_path}")
 

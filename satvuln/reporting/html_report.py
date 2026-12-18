@@ -235,7 +235,9 @@ function renderFindings() {{
       <div class="finding-body">
         <div class="meta-line">
           <strong>Target:</strong> ${{esc(f.target)}} ${{f.location ? '(' + esc(f.location) + ')' : ''}} &nbsp;|&nbsp;
-          <strong>Category:</strong> ${{esc(f.category)}} &nbsp;|&nbsp;
+          <strong>CVSS~:</strong> ${{esc(f.cvss_score)}} &nbsp;|&nbsp;
+          <strong>SPARTA:</strong> ${{esc(f.sparta_id || 'N/A')}} &nbsp;|&nbsp;
+          <strong>Tool:</strong> ${{esc(f.source_tool || 'satvuln-native')}} &nbsp;|&nbsp;
           <strong>Ref:</strong> ${{esc(f.standard_ref || 'N/A')}}
         </div>
         <p>${{esc(f.description)}}</p>

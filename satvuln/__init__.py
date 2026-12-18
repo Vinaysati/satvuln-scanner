@@ -1,4 +1,4 @@
-"""SatVulnScan - Defensive Satellite & Ground-Segment Security Scanner."""
+"""SatVulnScan v2.0 - Aerospace & Government-Ready Defensive Satellite Security Platform."""
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 __app_name__ = "SatVulnScan"

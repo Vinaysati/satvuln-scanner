@@ -67,6 +67,30 @@ def _extract_components_from_cmake(text: str) -> List[Tuple[str, str, str]]:
     return components
 
 
+def extract_components_from_file(file_path: Path) -> List[Tuple[str, str, str]]:
+    """Public helper returning (component_name, version, location) tuples for live CVE lookups."""
+    try:
+        text = file_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return []
+    name_low = file_path.name.lower()
+    suffix = file_path.suffix.lower()
+    if suffix == ".json":
+        return _extract_components_from_json(file_path, text)
+    if name_low.startswith("requirements") and suffix == ".txt":
+        return _extract_components_from_requirements(text)
+    if name_low == "cmakelists.txt" or suffix == ".cmake":
+        return _extract_components_from_cmake(text)
+    if suffix in (".yaml", ".yml"):
+        comps: List[Tuple[str, str, str]] = []
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            m = re.match(r"^\s*([A-Za-z0-9_+-]+)\s*:\s*['\"]?v?(\d+\.\d+(?:\.\d+)?[a-z]?)['\"]?\s*$", line)
+            if m:
+                comps.append((m.group(1), m.group(2), f"line {line_no}"))
+        return comps
+    return []
+
+
 def scan_supply_chain_file(file_path: Path) -> Tuple[List[Finding], int]:
     """Scan SBOMs, requirements files, or manifests against aerospace/RTOS CVE advisories."""
     findings: List[Finding] = []

@@ -53,7 +53,8 @@ def render_markdown_report(result: ScanResult) -> str:
             [
                 f"### {idx}. [{f.severity.value}] {f.id} — {f.title}",
                 "",
-                f"- **Module:** `{f.module}` | **Category:** {f.category} | **Confidence:** `{f.confidence.value}`",
+                f"- **Module:** `{f.module}` | **Source:** `{f.source_tool}` | **CVSS v3.1~:** `{f.cvss_score:.1f}` | **Confidence:** `{f.confidence.value}`",
+                f"- **SPARTA:** `{f.sparta_id or 'N/A'}` — {f.sparta_tactic or 'N/A'}",
                 f"- **Target:** `{f.target}`{loc}",
                 f"- **Reference:** {f.standard_ref or 'N/A'}",
                 f"- **Evidence:** `{f.evidence}`",

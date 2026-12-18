@@ -1,0 +1,47 @@
+name: SatVulnScan CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  test-and-scan:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit and integration tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Generate SARIF report on synthetic lab fixture
+        if: matrix.python-version == '3.12'
+        run: |
+          python3 -m satvuln scan examples/lab_mission \
+            --no-color \
+            --sarif satvuln-demo.sarif \
+            --json satvuln-demo.json
+
+      - name: Upload SARIF artifact
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: satvuln-demo-reports
+          path: |
+            satvuln-demo.sarif
+            satvuln-demo.json

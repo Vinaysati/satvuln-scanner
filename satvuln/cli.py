@@ -1,4 +1,4 @@
-"""Command-line interface for SatVulnScan."""
+"""Command-line interface for SatVulnScan v2.0."""
 
 from __future__ import annotations
 
@@ -9,12 +9,15 @@ from typing import List, Optional
 
 from satvuln import __version__
 from satvuln.engine import ALL_MODULES, run_scan
+from satvuln.integrations import ADAPTER_RUNNERS, get_tool_status
+from satvuln.intel import query_nvd_keyword
 from satvuln.knowledge_base import ADVISORIES
 from satvuln.models import Severity
 from satvuln.reporting.console import render_console_report
 from satvuln.reporting.html_report import write_html_report
 from satvuln.reporting.json_report import write_json_report
 from satvuln.reporting.markdown_report import write_markdown_report
+from satvuln.reporting.sarif_report import write_sarif_report
 
 
 def _add_report_flags(parser: argparse.ArgumentParser) -> None:
@@ -26,8 +29,19 @@ def _add_report_flags(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--json", dest="json_out", help="Write JSON report to path.")
     parser.add_argument("--md", dest="md_out", help="Write Markdown report to path.")
-    parser.add_argument("--html", dest="html_out", help="Write interactive HTML report to path.")
+    parser.add_argument("--html", dest="html_out", help="Write interactive HTML dashboard to path.")
+    parser.add_argument("--sarif", dest="sarif_out", help="Write OASIS SARIF 2.1.0 report to path (GitHub/DoD/DefectDojo).")
     parser.add_argument("--no-color", action="store_true", help="Disable ANSI terminal colors.")
+    parser.add_argument(
+        "--integrate",
+        default=None,
+        help=f"Run installed open-source tool adapters ('auto' or comma-separated: {','.join(ADAPTER_RUNNERS.keys())}).",
+    )
+    parser.add_argument(
+        "--live-cve",
+        action="store_true",
+        help="Query live OSV.dev API for real-time CVEs on discovered SBOM/manifest packages (opt-in HTTPS).",
+    )
     parser.add_argument(
         "--fail-on",
         choices=[s.value for s in Severity],
@@ -57,6 +71,12 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
     live_host = getattr(args, "live_host", None)
     authorized = bool(getattr(args, "authorized", False))
     ports = _parse_ports(getattr(args, "ports", None))
+    integrations = (
+        [t.strip() for t in args.integrate.split(",") if t.strip()]
+        if getattr(args, "integrate", None)
+        else None
+    )
+    live_cve = bool(getattr(args, "live_cve", False))
 
     if not target_path and not live_host:
         print("Error: Provide a target path or --live-host with --authorized.", file=sys.stderr)
@@ -70,6 +90,8 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
             live_host=live_host,
             live_ports=ports,
             authorized=authorized,
+            integrations=integrations,
+            live_cve=live_cve,
         )
     except (FileNotFoundError, PermissionError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -79,14 +101,13 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
     print(render_console_report(result, use_color=use_color))
 
     if args.json_out:
-        out = write_json_report(result, Path(args.json_out))
-        print(f"[+] JSON report saved to: {out}")
+        print(f"[+] JSON report saved to  : {write_json_report(result, Path(args.json_out))}")
     if args.md_out:
-        out = write_markdown_report(result, Path(args.md_out))
-        print(f"[+] Markdown report saved to: {out}")
+        print(f"[+] Markdown report saved : {write_markdown_report(result, Path(args.md_out))}")
     if args.html_out:
-        out = write_html_report(result, Path(args.html_out))
-        print(f"[+] HTML dashboard saved to: {out}")
+        print(f"[+] HTML dashboard saved  : {write_html_report(result, Path(args.html_out))}")
+    if args.sarif_out:
+        print(f"[+] SARIF 2.1.0 saved to  : {write_sarif_report(result, Path(args.sarif_out))}")
 
     if args.fail_on:
         threshold = Severity(args.fail_on).rank
@@ -107,8 +128,8 @@ def _handle_advisories(args: argparse.Namespace) -> int:
         or query in adv.category.lower()
         or any(query in alias for alias in adv.component_aliases)
     ]
-    print(f"SatVulnScan Advisory Database — {len(matches)} entry/entries")
-    print("-" * 72)
+    print(f"SatVulnScan Local Aerospace Advisory DB — {len(matches)} entry/entries")
+    print("-" * 76)
     for adv in matches:
         aliases = ", ".join(adv.component_aliases)
         print(f"[{adv.severity.value:<8}] {adv.id} | {adv.title}")
@@ -116,18 +137,49 @@ def _handle_advisories(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_doctor(_: argparse.Namespace) -> int:
+    rows = get_tool_status()
+    installed_count = sum(1 for r in rows if r["installed"] == "YES")
+    print(f"SatVulnScan v{__version__} — Open-Source Aerospace & Security Tool Ecosystem")
+    print("=" * 88)
+    print(f"Detected {installed_count}/{len(rows)} integrated/companion open-source tools on this system.\n")
+    for r in rows:
+        badge = "[INSTALLED]" if r["installed"] == "YES" else "[OPTIONAL ]"
+        mode = "AUTO-SCAN" if r["supports_scan"] == "YES" else "COMPANION"
+        print(f"{badge} {r['key']:<14} ({r['license']:<12}) [{mode}] — {r['name']}")
+        print(f"            Repo    : {r['github_url']}")
+        print(f"            Purpose : {r['purpose']}")
+        if r["installed"] == "YES":
+            print(f"            Binary  : {r['path']} ({r['version']})")
+        else:
+            print(f"            Install : {r['install_hint']}")
+        print()
+    print("=" * 88)
+    print("Tip: Run `satvuln scan <target> --integrate auto --live-cve --sarif out.sarif`")
+    return 0
+
+
+def _handle_nvd(args: argparse.Namespace) -> int:
+    entries, note = query_nvd_keyword(args.keyword, max_results=args.limit)
+    print(note)
+    print("-" * 76)
+    for e in entries:
+        print(f"[{e['cvss']:>4}] {e['id']} ({e['published']})")
+        print(f"       {e['description']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="satvuln",
-        description="SatVulnScan — Defensive Satellite, Protocol, Firmware, RF & Ground-Segment Vulnerability Scanner",
+        description="SatVulnScan v2.0 — Aerospace & Government-Ready Defensive Satellite Security Platform",
     )
     parser.add_argument("--version", action="version", version=f"SatVulnScan {__version__}")
 
     sub = parser.add_subparsers(dest="command", required=True)
 
-    # Full scan
     p_scan = sub.add_parser("scan", help="Run full or selective audit on a directory/file (and optional authorized host).")
-    p_scan.add_argument("target", nargs="?", default="", help="Path to satellite project, firmware, captures, or configs.")
+    p_scan.add_argument("target", nargs="?", default="", help="Path to satellite project, firmware, PCAP, captures, or configs.")
     p_scan.add_argument(
         "--modules",
         default=None,
@@ -146,9 +198,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_report_flags(p_scan)
 
-    # Dedicated shortcuts
     shortcut_specs = (
         ("protocol", "Audit CCSDS Space Packet / SDLS / MAVLink capture files.", ["protocol"]),
+        ("pcap", "Audit real .pcap / .pcapng / .kiss network & RF captures.", ["pcap"]),
         ("firmware", "Audit firmware / flight-software binary images.", ["firmware"]),
         ("ground", "Audit ground-station configuration files.", ["ground"]),
         ("rf", "Audit RF / SDR / GNU Radio / TLE configuration files.", ["rf"]),
@@ -160,9 +212,14 @@ def build_parser() -> argparse.ArgumentParser:
         _add_report_flags(sp)
         sp.set_defaults(_forced_modules=mods)
 
-    # Advisory DB lookup
-    p_adv = sub.add_parser("advisories", help="Search the built-in aerospace/RTOS/SATCOM advisory database.")
+    p_adv = sub.add_parser("advisories", help="Search the built-in offline aerospace/RTOS advisory database.")
     p_adv.add_argument("--query", "-q", default="", help="Keyword filter (e.g. vxworks, openssl, cfs, yamcs).")
+
+    p_nvd = sub.add_parser("nvd", help="Live read-only CVE lookup via official NIST NVD REST API v2.0.")
+    p_nvd.add_argument("keyword", help="Search term (e.g. vxworks, freertos, openssl, u-boot, satcom).")
+    p_nvd.add_argument("--limit", type=int, default=5, help="Max results (default: 5).")
+
+    sub.add_parser("doctor", help="Check installed open-source satellite & security tool integrations.")
 
     return parser
 
@@ -173,6 +230,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "advisories":
         return _handle_advisories(args)
+    if args.command == "doctor":
+        return _handle_doctor(args)
+    if args.command == "nvd":
+        return _handle_nvd(args)
     return _handle_scan(args, forced_modules=getattr(args, "_forced_modules", None))
 
 

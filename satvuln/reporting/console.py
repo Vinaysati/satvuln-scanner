@@ -45,13 +45,15 @@ def render_console_report(
     lines = []
     banner = "=" * 76
     lines.append(_c(banner, "CYAN", color))
-    lines.append(_c("  SATVULNSCAN v1.0.0  |  Defensive Satellite Security Assessment Report", "BOLD", color))
+    lines.append(_c("  SATVULNSCAN v2.0.0  |  Aerospace & Satellite Security Assessment Platform", "BOLD", color))
     lines.append(_c(banner, "CYAN", color))
 
     meta = result.metadata
     lines.append(f"  Target          : {meta.target_path}")
     lines.append(f"  Timestamp (UTC) : {meta.scan_time_utc}")
     lines.append(f"  Modules         : {', '.join(meta.modules_executed)}")
+    if meta.integrations_executed:
+        lines.append(f"  Integrations    : {', '.join(meta.integrations_executed)}")
     lines.append(
         f"  Inspected       : {meta.files_inspected} file(s), {meta.bytes_inspected:,} bytes ({meta.duration_ms:.1f} ms)"
     )
@@ -89,7 +91,9 @@ def render_console_report(
     for idx, f in enumerate(result.findings[:max_findings], start=1):
         sev_label = _c(f"[{f.severity.value:<8}]", f.severity.value, color)
         lines.append(f"  {idx:02d}. {sev_label} {f.id} — {_c(f.title, 'BOLD', color)}")
-        lines.append(f"      Module   : {f.module} | Category: {f.category} | Confidence: {f.confidence.value}")
+        lines.append(f"      Module   : {f.module} | Source: {f.source_tool} | CVSS~: {f.cvss_score:.1f} | Confidence: {f.confidence.value}")
+        if f.sparta_id:
+            lines.append(f"      SPARTA   : {f.sparta_id} ({f.sparta_tactic})")
         loc = f" ({f.location})" if f.location else ""
         lines.append(f"      Target   : {f.target}{loc}")
         lines.append(f"      Evidence : {_c(f.evidence, 'DIM', color)}")
@@ -99,7 +103,9 @@ def render_console_report(
         lines.append("")
 
     if len(result.findings) > max_findings:
-        lines.append(f"  ... ({len(result.findings) - max_findings} more findings omitted; see JSON/HTML report)")
+        lines.append(f"  ... ({len(result.findings) - max_findings} more findings omitted; see JSON/HTML/SARIF report)")
+    for note in meta.notes:
+        lines.append(_c(f"  [i] {note}", "DIM", color))
 
     lines.append(_c(banner, "CYAN", color))
     return "\n".join(lines)
