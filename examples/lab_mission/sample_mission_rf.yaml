@@ -1,0 +1,7 @@
+mission: DEMO-CUBESAT-1
+uplink_mhz: 437.25
+downlink_mhz: 915.0
+transec: false
+anti_replay: false
+gnss_spoof_detection: false
+sync_word: 0x1ACFFC1D

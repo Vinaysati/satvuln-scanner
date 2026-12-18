@@ -1,0 +1,21 @@
+{
+  "station_id": "DEMO-GS-01",
+  "api": {
+    "bind": "0.0.0.0",
+    "port": 8080,
+    "endpoint": "http://gs-telemetry.lab.local/api/v1",
+    "tls_enabled": false,
+    "verify_tls": false,
+    "cors": "*"
+  },
+  "auth": {
+    "auth_required": false,
+    "mfa_enabled": false,
+    "audit_logging_enabled": false,
+    "admin_password": "password"
+  },
+  "services": {
+    "rotctld_enabled": true,
+    "rtl_tcp_port": 1234
+  }
+}

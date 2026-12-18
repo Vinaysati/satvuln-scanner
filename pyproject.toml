@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "satvuln-scanner"
+version = "1.0.0"
+description = "Defensive satellite, flight software, protocol, RF config, and ground-segment vulnerability assessment scanner."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "SatVulnScan"}]
+keywords = ["satellite", "aerospace", "ccsds", "ground-station", "security", "scanner", "defensive"]
+
+[project.scripts]
+satvuln = "satvuln.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["satvuln*"]

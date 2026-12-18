@@ -1,0 +1,184 @@
+"""Core orchestration, deduplication, and calibrated risk scoring engine."""
+
+from __future__ import annotations
+
+import time
+from collections import Counter
+from pathlib import Path
+from typing import Iterable, List, Optional, Set
+
+from satvuln.models import Finding, ScanMetadata, ScanResult, Severity
+from satvuln.scanners.firmware_audit import FIRMWARE_EXTENSIONS, scan_firmware_file
+from satvuln.scanners.ground_segment import (
+    CONFIG_EXTENSIONS,
+    audit_authorized_endpoint,
+    scan_ground_config,
+)
+from satvuln.scanners.protocol_audit import PROTOCOL_EXTENSIONS, scan_protocol_file
+from satvuln.scanners.rf_config_audit import RF_EXTENSIONS, scan_rf_config
+from satvuln.scanners.supply_chain import scan_supply_chain_file
+
+ALL_MODULES = ("protocol", "firmware", "ground", "rf", "supply_chain")
+
+IGNORED_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".pytest_cache"}
+
+
+def _iter_files(target: Path) -> Iterable[Path]:
+    if target.is_file():
+        yield target
+        return
+    if not target.is_dir():
+        return
+    for item in sorted(target.rglob("*")):
+        if not item.is_file():
+            continue
+        if any(part in IGNORED_DIRS for part in item.parts):
+            continue
+        yield item
+
+
+def compute_risk_score(findings: List[Finding]) -> tuple[int, str]:
+    """Compute a calibrated 0-100 risk score with diminishing returns per severity."""
+    if not findings:
+        return 0, "MINIMAL"
+
+    raw = 0.0
+    # Diminishing returns prevent 20 low findings from artificially matching 1 critical finding.
+    for sev_rank, group_sev in enumerate((Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW), start=0):
+        sev_items = [f for f in findings if f.severity == group_sev]
+        for idx, f in enumerate(sev_items):
+            decay = 1.0 / (1.0 + 0.35 * idx)
+            raw += f.severity.weight * f.confidence.factor * decay
+
+    score = min(100, int(round(100 * (1 - pow(2.718281828, -raw / 42.0)))))
+
+    # Floor guardrails so critical/high findings are never visually underrated.
+    has_critical = any(f.severity == Severity.CRITICAL for f in findings)
+    has_high = any(f.severity == Severity.HIGH for f in findings)
+    if has_critical:
+        score = max(score, 75)
+    elif has_high:
+        score = max(score, 52)
+
+    if score >= 80:
+        rating = "CRITICAL"
+    elif score >= 60:
+        rating = "HIGH"
+    elif score >= 35:
+        rating = "MODERATE"
+    elif score >= 12:
+        rating = "LOW"
+    else:
+        rating = "MINIMAL"
+
+    return score, rating
+
+
+def finalize_result(metadata: ScanMetadata, raw_findings: List[Finding]) -> ScanResult:
+    """Deduplicate, sort, score, and aggregate scan findings."""
+    seen: Set[str] = set()
+    deduped: List[Finding] = []
+    for f in raw_findings:
+        key = f.dedup_key()
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(f)
+
+    deduped.sort(key=lambda f: (-f.severity.rank, -f.confidence.factor, f.id, f.target))
+
+    sev_counts = {s.value: 0 for s in Severity}
+    for f in deduped:
+        sev_counts[f.severity.value] += 1
+
+    cat_counts = dict(Counter(f.category for f in deduped).most_common())
+    mod_counts = dict(Counter(f.module for f in deduped).most_common())
+    risk_score, risk_rating = compute_risk_score(deduped)
+
+    return ScanResult(
+        metadata=metadata,
+        findings=deduped,
+        risk_score=risk_score,
+        risk_rating=risk_rating,
+        severity_counts=sev_counts,
+        category_counts=cat_counts,
+        module_counts=mod_counts,
+    )
+
+
+def run_scan(
+    target_path: str,
+    modules: Optional[List[str]] = None,
+    min_severity: Severity = Severity.INFO,
+    live_host: Optional[str] = None,
+    live_ports: Optional[List[int]] = None,
+    authorized: bool = False,
+) -> ScanResult:
+    """Execute selected SatVulnScan modules across a target file or directory."""
+    start = time.perf_counter()
+    enabled = set(modules) if modules else set(ALL_MODULES)
+    invalid = enabled - set(ALL_MODULES)
+    if invalid:
+        raise ValueError(f"Unknown module(s): {sorted(invalid)}. Valid: {list(ALL_MODULES)}")
+
+    path = Path(target_path)
+    metadata = ScanMetadata(
+        target_path=str(path),
+        modules_executed=sorted(enabled),
+    )
+
+    all_findings: List[Finding] = []
+
+    if path.exists():
+        for file_path in _iter_files(path):
+            metadata.files_inspected += 1
+            suffix = file_path.suffix.lower()
+            name_low = file_path.name.lower()
+            file_bytes = 0
+
+            if "protocol" in enabled and (suffix in PROTOCOL_EXTENSIONS):
+                f_list, b = scan_protocol_file(file_path)
+                all_findings.extend(f_list)
+                file_bytes = max(file_bytes, b)
+
+            if "firmware" in enabled and (suffix in FIRMWARE_EXTENSIONS):
+                f_list, b = scan_firmware_file(file_path)
+                all_findings.extend(f_list)
+                file_bytes = max(file_bytes, b)
+
+            if "ground" in enabled and (suffix in CONFIG_EXTENSIONS):
+                f_list, b = scan_ground_config(file_path)
+                all_findings.extend(f_list)
+                file_bytes = max(file_bytes, b)
+
+            if "rf" in enabled and (suffix in RF_EXTENSIONS):
+                f_list, b = scan_rf_config(file_path)
+                all_findings.extend(f_list)
+                file_bytes = max(file_bytes, b)
+
+            if "supply_chain" in enabled and (
+                suffix in {".json", ".yaml", ".yml", ".cmake"}
+                or name_low.startswith("requirements")
+                or name_low == "cmakelists.txt"
+            ):
+                f_list, b = scan_supply_chain_file(file_path)
+                all_findings.extend(f_list)
+                file_bytes = max(file_bytes, b)
+
+            metadata.bytes_inspected += file_bytes
+    elif not live_host:
+        raise FileNotFoundError(f"Target path does not exist: {target_path}")
+
+    if live_host:
+        if not authorized:
+            raise PermissionError(
+                "Active/live endpoint auditing requires explicit --authorized confirmation."
+            )
+        metadata.notes.append(f"Authorized read-only live audit executed for host: {live_host}")
+        if "ground_live" not in metadata.modules_executed:
+            metadata.modules_executed.append("ground_live")
+        all_findings.extend(audit_authorized_endpoint(live_host, ports=live_ports))
+
+    filtered = [f for f in all_findings if f.severity.rank >= min_severity.rank]
+    metadata.duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
+    return finalize_result(metadata, filtered)
