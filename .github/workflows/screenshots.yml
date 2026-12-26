@@ -1,0 +1,44 @@
+name: Mission Control screenshots
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/capture_ui.py
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser test dependency
+        run: python -m pip install playwright==1.55.0
+      - name: Capture synthetic demo screens
+        run: python tools/capture_ui.py
+      - name: Save screenshot set
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mission-control-screenshots
+          path: docs/screenshots/*.png
+          if-no-files-found: error
+      - name: Export initial public PNGs for README review
+        if: always()
+        run: |
+          for view in overview findings review history rf-lab; do
+            file="docs/screenshots/$view.png"
+            if test -f "$file"; then
+              echo "::group::$view (public demo PNG)"
+              base64 -w 3600 "$file" | sed "s#^#public-demo-$view #"
+              echo "::endgroup::"
+            fi
+          done

@@ -1,0 +1,98 @@
+"""Capture the public synthetic exercise for README and check browser interactions.
+
+Development only. Requires Playwright and Chrome. The test starts an isolated
+loopback server and never opens the operator's workspace, reports or devices.
+"""
+from __future__ import annotations
+
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from satvuln.gui_server import create_server
+
+
+def capture(url: str, output: Path):
+    output.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as runner:
+        browser = runner.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(viewport={"width": 1440, "height": 1000}, timezone_id="UTC",
+                                locale="en-GB", reduced_motion="reduce")
+        page.set_default_timeout(12000)
+        page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+
+        def shot(name: str, width=1440, height=1000):
+            page.set_viewport_size({"width": width, "height": height})
+            page.mouse.move(1, 1)
+            page.evaluate("window.scrollTo(0,0)")
+            page.evaluate("document.fonts.ready")
+            assert not errors, errors
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=output / (name + ".png"), animations="disabled")
+            print("Captured", name, width, height)
+
+        page.goto(url)
+        expect(page.locator("h1")).to_have_text("Mission overview")
+        expect(page.locator(".hero .tag")).to_contain_text("Synthetic lab")
+        expect(page.locator("#nav-count")).to_have_text("43")
+        shot("overview", height=1080)
+
+        page.locator('[data-severity="CRITICAL"]').click()
+        expect(page.locator("#results tbody tr")).to_have_count(9)
+        shot("findings", height=980)
+        page.locator("#results .row-title").first.click()
+        expect(page.locator("#review-form")).to_be_visible()
+        page.locator('[name="stage"]').select_option("Reviewing")
+        page.locator('[name="owner"]').fill("Lab team")
+        page.locator('[name="note"]').fill("Confirm the installed version against the approved component inventory.")
+        shot("review", width=1280, height=1040)
+        page.locator("#review-form button").click()
+        expect(page.locator("#results tbody tr").first).to_contain_text("Reviewing")
+        page.locator("#toast").wait_for(state="hidden")
+
+        page.locator('nav [data-go="history"]').click()
+        expect(page.locator('[data-diff="absent"] b')).to_have_text("12")
+        expect(page.locator('[data-diff="same"] b')).to_have_text("31")
+        shot("history", height=1020)
+
+        page.locator('nav [data-go="rf"]').click()
+        expect(page.locator("#source")).to_have_value("demo")
+        for _ in range(20):
+            with page.expect_response("**/api/rf/capture") as response:
+                page.locator("#capture").click()
+            assert response.value.ok
+            expect(page.locator("#capture")).to_be_enabled()
+        expect(page.locator("#spectrum")).to_contain_text("SYNTHETIC DEMO")
+        shot("rf-lab", height=1050)
+
+        page.locator('nav [data-go="overview"]').click()
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect(page.locator("h1")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert not errors, errors
+        print("Desktop checks and mobile width check passed.")
+        browser.close()
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        server, _ = create_server(port=0, workspace=folder)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            capture(f"http://127.0.0.1:{server.server_port}/", ROOT / "docs" / "screenshots")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+
+if __name__ == "__main__":
+    main()
