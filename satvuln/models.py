@@ -5,7 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 from enum import Enum
+
 from typing import Any, Dict, List, Optional
+
+from satvuln import __version__
 
 
 class Severity(str, Enum):
@@ -86,7 +89,7 @@ class ScanMetadata:
     scan_time_utc: str = field(
         default_factory=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     )
-    scanner_version: str = "3.0.0"
+    scanner_version: str = __version__
     modules_executed: List[str] = field(default_factory=list)
     integrations_executed: List[str] = field(default_factory=list)
     live_cve_enabled: bool = False
@@ -94,6 +97,11 @@ class ScanMetadata:
     bytes_inspected: int = 0
     duration_ms: float = 0.0
     notes: List[str] = field(default_factory=list)
+    min_severity: str = "INFO"
+    files_seen: int = 0
+    files_skipped: int = 0
+    files_partial: int = 0
+    synthetic: bool = False
 
 
 @dataclass

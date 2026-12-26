@@ -22,6 +22,9 @@ def render_markdown_report(result: ScanResult) -> str:
         f"- **Modules Executed:** `{', '.join(meta.modules_executed)}`",
         f"- **Files Inspected:** `{meta.files_inspected}` ({meta.bytes_inspected:,} bytes, {meta.duration_ms:.1f} ms)",
         f"- **Risk Score:** **{result.risk_score}/100 ({result.risk_rating})**",
+        f"- **Minimum severity:** {meta.min_severity}",
+        f"- **Skipped / partial files:** {meta.files_skipped} / {meta.files_partial}",
+        f"- **Synthetic exercise:** {'Yes' if meta.synthetic else 'No'}",
         f"- **Total Findings:** **{len(result.findings)}**",
         "",
         "| Severity | Count |",
@@ -44,7 +47,10 @@ def render_markdown_report(result: ScanResult) -> str:
     lines.append("")
 
     if not result.findings:
-        lines.append("No security findings were detected at the selected threshold.")
+        if result.risk_rating == "UNASSESSED":
+            lines.append("No content was inspected. Check scope and file types.")
+        else:
+            lines.append("No findings at the selected threshold.")
         return "\n".join(lines)
 
     for idx, f in enumerate(result.findings, start=1):
@@ -53,7 +59,7 @@ def render_markdown_report(result: ScanResult) -> str:
             [
                 f"### {idx}. [{f.severity.value}] {f.id} — {f.title}",
                 "",
-                f"- **Module:** `{f.module}` | **Source:** `{f.source_tool}` | **CVSS v3.1~:** `{f.cvss_score:.1f}` | **Confidence:** `{f.confidence.value}`",
+                f"- **Module:** `{f.module}` | **Source:** `{f.source_tool}` | **Priority estimate:** `{f.cvss_score:.1f}` | **Confidence:** `{f.confidence.value}`",
                 f"- **SPARTA:** `{f.sparta_id or 'N/A'}` — {f.sparta_tactic or 'N/A'}",
                 f"- **Target:** `{f.target}`{loc}",
                 f"- **Reference:** {f.standard_ref or 'N/A'}",

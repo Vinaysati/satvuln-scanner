@@ -25,6 +25,8 @@ def render_html_report(result: ScanResult) -> str:
         "#ff4d6a" if score >= 80 else "#ff8c42" if score >= 60 else "#f7c948" if score >= 35 else "#38bdf8" if score >= 12 else "#34d399"
     )
 
+    if rating == "UNASSESSED":
+        ring_color = "#9aa9b6"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -139,6 +141,8 @@ def render_html_report(result: ScanResult) -> str:
       <div class="sub">Defensive Satellite, Protocol, Firmware, RF &amp; Ground-Segment Audit</div>
     </div>
     <div class="sub" style="text-align:right">
+      <div>{"Synthetic exercise" if result.metadata.synthetic else "Local assessment"} &bull; Minimum severity {html.escape(result.metadata.min_severity)}</div>
+      <div>Skipped {result.metadata.files_skipped} &bull; Partial {result.metadata.files_partial}</div>
       <div><strong>Target:</strong> {target}</div>
       <div><strong>UTC:</strong> {scan_time} &bull; <strong>Files:</strong> {result.metadata.files_inspected} &bull; <strong>Time:</strong> {result.metadata.duration_ms:.1f} ms</div>
     </div>
@@ -235,7 +239,7 @@ function renderFindings() {{
       <div class="finding-body">
         <div class="meta-line">
           <strong>Target:</strong> ${{esc(f.target)}} ${{f.location ? '(' + esc(f.location) + ')' : ''}} &nbsp;|&nbsp;
-          <strong>CVSS~:</strong> ${{esc(f.cvss_score)}} &nbsp;|&nbsp;
+          <strong>Priority estimate:</strong> ${{esc(f.cvss_score)}} &nbsp;|&nbsp;
           <strong>SPARTA:</strong> ${{esc(f.sparta_id || 'N/A')}} &nbsp;|&nbsp;
           <strong>Tool:</strong> ${{esc(f.source_tool || 'satvuln-native')}} &nbsp;|&nbsp;
           <strong>Ref:</strong> ${{esc(f.standard_ref || 'N/A')}}

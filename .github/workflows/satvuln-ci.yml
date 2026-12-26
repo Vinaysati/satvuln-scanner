@@ -8,36 +8,33 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   test-and-scan:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
-
+        python-version: ["3.10", "3.11", "3.12", "3.14"]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-
-      - name: Run unit and integration tests
+      - name: Run Python tests
         run: python3 -m unittest discover -s tests -v
-
-      - name: Generate SARIF report on synthetic lab fixture
+      - name: Exercise review logic, generated reports and installed GUI assets
         if: matrix.python-version == '3.12'
         run: |
-          python3 -m satvuln scan examples/lab_mission \
-            --no-color \
-            --sarif satvuln-demo.sarif \
-            --json satvuln-demo.json
-
-      - name: Upload SARIF artifact
+          node --check satvuln/web/app.js
+          node --check satvuln/web/globe.js
+          node --test tests/review.test.js
+          python3 -m satvuln scan examples/lab_mission --no-color --sarif satvuln-demo.sarif --json satvuln-demo.json
+          python3 -m pip install .
+          python3 tools/build_beta.py dist
+          cd "$RUNNER_TEMP"
+          python3 -m satvuln gui --portable MissionControl.html
+          test -s MissionControl.html
+      - name: Store synthetic reports
         if: matrix.python-version == '3.12'
         uses: actions/upload-artifact@v4
         with:

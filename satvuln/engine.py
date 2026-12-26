@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections import Counter
 from pathlib import Path
@@ -33,12 +34,13 @@ def _iter_files(target: Path) -> Iterable[Path]:
         return
     if not target.is_dir():
         return
-    for item in sorted(target.rglob("*")):
-        if not item.is_file():
-            continue
-        if any(part in IGNORED_DIRS for part in item.parts):
-            continue
-        yield item
+    # Prune excluded directories before descent, including large build environments.
+    for root, dirs, files in os.walk(target):
+        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS)
+        for name in sorted(files):
+            item = Path(root) / name
+            if not item.is_symlink() and item.is_file():
+                yield item
 
 
 def compute_risk_score(findings: List[Finding]) -> tuple[int, str]:
@@ -126,19 +128,22 @@ def run_scan(
     if invalid:
         raise ValueError(f"Unknown module(s): {sorted(invalid)}. Valid: {list(ALL_MODULES)}")
 
+    if live_host and not authorized:
+        raise PermissionError("Live endpoint auditing requires explicit authorization.")
     path = Path(target_path)
     metadata = ScanMetadata(
         target_path=str(path),
         modules_executed=sorted(enabled),
         live_cve_enabled=live_cve,
+        min_severity=min_severity.value,
     )
 
     all_findings: List[Finding] = []
     discovered_packages: List[Tuple[str, str, str]] = []
 
-    if path.exists():
+    if target_path and path.exists():
         for file_path in _iter_files(path):
-            metadata.files_inspected += 1
+            metadata.files_seen += 1
             suffix = file_path.suffix.lower()
             name_low = file_path.name.lower()
             file_bytes = 0
@@ -180,7 +185,20 @@ def run_scan(
                     for comp_name, ver, _ in extract_components_from_file(file_path):
                         discovered_packages.append((comp_name, ver, str(file_path)))
 
-            metadata.bytes_inspected += file_bytes
+            if file_bytes > 0:
+                metadata.files_inspected += 1
+                metadata.bytes_inspected += file_bytes
+                if suffix in FIRMWARE_EXTENSIONS and "firmware" in enabled and file_bytes < file_path.stat().st_size:
+                    metadata.files_partial += 1
+            else:
+                metadata.files_skipped += 1
+
+        if metadata.files_skipped:
+            metadata.notes.append(f"{metadata.files_skipped} files were unsupported, empty or unreadable.")
+        if metadata.files_partial:
+            metadata.notes.append(f"{metadata.files_partial} firmware files had only a prefix inspected.")
+        if not metadata.files_inspected:
+            metadata.notes.append("No local file content was inspected. Check your scope and selected modules.")
 
         # Optional real-time OSV.dev CVE batch query (strictly opt-in via --live-cve)
         if live_cve and discovered_packages:
@@ -198,10 +216,6 @@ def run_scan(
         raise FileNotFoundError(f"Target path does not exist: {target_path}")
 
     if live_host:
-        if not authorized:
-            raise PermissionError(
-                "Active/live endpoint auditing requires explicit --authorized confirmation."
-            )
         metadata.notes.append(f"Authorized read-only live audit executed for host: {live_host}")
         if "ground_live" not in metadata.modules_executed:
             metadata.modules_executed.append("ground_live")
@@ -209,4 +223,7 @@ def run_scan(
 
     filtered = [f for f in all_findings if f.severity.rank >= min_severity.rank]
     metadata.duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
-    return finalize_result(metadata, filtered)
+    result = finalize_result(metadata, filtered)
+    if not metadata.files_inspected and not result.findings and not live_host:
+        result.risk_rating = "UNASSESSED"
+    return result

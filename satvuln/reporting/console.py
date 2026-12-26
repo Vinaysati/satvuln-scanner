@@ -85,14 +85,18 @@ def render_console_report(
     lines.append(_c("-" * 76, "DIM", color))
 
     if not result.findings:
-        lines.append(_c("  [OK] No security issues detected at the selected severity threshold.", "OK", color))
+        if result.risk_rating == "UNASSESSED":
+            lines.append("  [!] No content inspected. Check scope and file types.")
+        else:
+            lines.append("  No findings at the selected threshold.")
+        lines.extend(f"  [i] {note}" for note in meta.notes)
         lines.append(_c(banner, "CYAN", color))
         return "\n".join(lines)
 
     for idx, f in enumerate(result.findings[:max_findings], start=1):
         sev_label = _c(f"[{f.severity.value:<8}]", f.severity.value, color)
         lines.append(f"  {idx:02d}. {sev_label} {f.id} — {_c(f.title, 'BOLD', color)}")
-        lines.append(f"      Module   : {f.module} | Source: {f.source_tool} | CVSS~: {f.cvss_score:.1f} | Confidence: {f.confidence.value}")
+        lines.append(f"      Module   : {f.module} | Source: {f.source_tool} | Priority estimate: {f.cvss_score:.1f} | Confidence: {f.confidence.value}")
         if f.sparta_id:
             lines.append(f"      SPARTA   : {f.sparta_id} ({f.sparta_tactic})")
         loc = f" ({f.location})" if f.location else ""

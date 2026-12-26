@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from examples.generate_fixtures import generate as generate_fixtures
+from satvuln import __version__
 from satvuln.cli import main as cli_main
 from satvuln.engine import compute_risk_score, finalize_result, run_scan
 from satvuln.gui_server import create_server
@@ -227,7 +228,15 @@ class TestSatVulnScan(unittest.TestCase):
         import threading
         import urllib.request
 
-        server, _ = create_server("127.0.0.1", 0)
+        import errno
+
+        try:
+            server, state = create_server("127.0.0.1", 0, self.fixture_dir)
+        except PermissionError as exc:
+            if exc.errno not in (errno.EPERM, errno.EACCES):
+                raise
+            self.skipTest(f"Loopback socket permission denied: {exc}")
+        headers = {"Content-Type": "application/json", "X-SatVuln-Session": state.token}
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -237,14 +246,14 @@ class TestSatVulnScan(unittest.TestCase):
             self.assertIn("SatVulnScan", html_body)
             self.assertIn("RF Catcher", html_body)
 
-            status = json.loads(urllib.request.urlopen(f"{base}/api/status", timeout=5).read().decode("utf-8"))
-            self.assertEqual(status["version"], "3.0.0")
+            status = json.loads(urllib.request.urlopen(urllib.request.Request(f"{base}/api/status", headers=headers), timeout=5).read().decode("utf-8"))
+            self.assertEqual(status["version"], __version__)
             self.assertTrue(status["sdr"]["rx_only_enforced"])
 
             rf_req = urllib.request.Request(
                 f"{base}/api/rf/capture",
                 data=json.dumps({"source": "demo", "rf_freq_mhz": 11200.0, "lnb_lo_mhz": 9750.0}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers=headers,
                 method="POST",
             )
             rf_resp = json.loads(urllib.request.urlopen(rf_req, timeout=5).read().decode("utf-8"))
@@ -254,13 +263,15 @@ class TestSatVulnScan(unittest.TestCase):
             scan_req = urllib.request.Request(
                 f"{base}/api/scan",
                 data=json.dumps({"target": str(self.fixture_dir)}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers=headers,
                 method="POST",
             )
             scan_resp = json.loads(urllib.request.urlopen(scan_req, timeout=5).read().decode("utf-8"))
             self.assertGreaterEqual(scan_resp["summary"]["total_findings"], 35)
 
-            sarif_body = urllib.request.urlopen(f"{base}/api/export?format=sarif", timeout=5).read().decode("utf-8")
+            url = f"{base}/api/export?format=sarif&id={scan_resp['report_id']}"
+            sarif_req = urllib.request.Request(url, headers=headers)
+            sarif_body = urllib.request.urlopen(sarif_req, timeout=5).read().decode("utf-8")
             sarif_json = json.loads(sarif_body)
             self.assertEqual(sarif_json["version"], "2.1.0")
         finally:

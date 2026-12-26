@@ -1,0 +1,151 @@
+'use strict';
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+const {execFileSync} = require('node:child_process');
+const path = require('node:path');
+const R = require('../satvuln/web/review.js');
+const initial = JSON.parse(execFileSync(process.env.PYTHON || 'python3', ['-c',
+  'from satvuln.mission import bootstrap,exercise; import json; print(json.dumps(bootstrap(*exercise())))'
+], {cwd:path.resolve(__dirname,'..'),encoding:'utf8'}));
+const lab=()=>R.parse(structuredClone(initial.demo));
+const revised=()=>R.parse(structuredClone(initial.revised));
+
+test('synthetic revisions match two line shifts and have no new findings',()=>{
+  const before=lab(), after=revised();
+  const d=R.compare(before.report,after.report);
+  assert.deepEqual([d.added.length,d.changed.length,d.same.length,d.absent.length,d.moved.length],[0,0,31,12,2]);
+  assert.equal(d.caution,false);
+  assert.match(R.handover(before,after),/CRITICAL · 9 to 7/);
+  assert.equal(R.compare(after.report,before.report).added.length,12);
+});
+test('different roots match relative files but warn about comparability',()=>{
+  const a=lab().report, b=lab().report;
+  b.metadata.target_path='D:\\project';
+  b.findings.forEach(f=>f.target=f.target.replace('lab_mission/','D:\\project\\'));
+  const d=R.compare(a,b);
+  assert.equal(d.same.length,a.findings.length);
+  assert.equal(d.caution,true);
+});
+test('severity changes and changed scope are visible',()=>{
+  const a=lab().report,b=lab().report;
+  b.findings[0].severity='MEDIUM';
+  b.metadata.min_severity='MEDIUM';
+  const d=R.compare(a,b);
+  assert.deepEqual(d.changed,[0]); assert.equal(d.caution,true);
+});
+test('ambiguous locations and changes to evidence are not silently merged',()=>{
+  const a=lab().report,b=lab().report;
+  const row=a.findings.find(f=>f.location.startsWith('line '));
+  a.findings=[{...row,location:'line 2'},{...row,location:'line 3'}];
+  b.findings=[{...row,location:'line 4'}];
+  assert.deepEqual(R.compare(a,b).moved,[]);
+  a.findings=[{...row,location:'line 2',evidence:'different'}];
+  assert.deepEqual(R.compare(a,b).moved,[]);
+});
+test('save and reopen an annotated review without changing the scanner data',()=>{
+  const r=lab(), entry={stage:'Reviewing',owner:'Lab lead',note:'Check again after review.'};
+  r.reviews.set(1,entry);
+  const restored=R.parse(JSON.parse(R.serialize(r)));
+  assert.deepEqual(restored.reviews.get(1),entry);
+  assert.deepEqual(restored.report,r.report);
+  assert.equal(r.report.summary.risk_score,100);
+  assert.match(R.handover(revised(),r),/28 of these have no owner/);
+});
+test('aggregate summaries exclude content from private free-text fields',()=>{
+  const r=lab(), value='SENSITIVE_MARKER';
+  r.reviews.set(0,{stage:'Accepted',owner:value,note:value});
+  Object.assign(r.report.metadata,{target_path:value,notes:[value]});
+  Object.assign(r.report.findings[0],{target:value,title:value,evidence:value});
+  assert.ok(!R.brief(r).includes(value));
+  assert.ok(!R.handover(revised(),r).includes(value));
+});
+test('input validation rejects bad reports and stale review indexes',()=>{
+  for (const edit of [
+    x=>x.metadata.notes='error', x=>x.summary.risk_rating='other',
+    x=>x.summary.risk_score=101, x=>x.findings[0].title={},
+    x=>x.findings[0].severity='FAKE', x=>x.findings[1]=x.findings[0],
+    x=>x.metadata.min_severity='all', x=>x.metadata.scan_time_utc='in the future'
+  ]){
+    const item=lab().report;edit(item);
+    assert.throws(()=>R.parse(item),/valid SatVulnScan/);
+  }
+  assert.throws(()=>R.parse({format:'satvuln-review-1',report:lab().report,
+    reviews:[{index:999,owner:'',note:'',stage:'Open'}]}));
+});
+test('rebuild severity totals and discard any imported server key',()=>{
+  const item=lab().report;
+  item.summary.severity_counts.CRITICAL=0;item.report_id='revision';
+  const restored=R.parse(item);
+  assert.equal(restored.report.summary.severity_counts.CRITICAL,9);
+  assert.equal(restored.report.report_id,undefined);
+  assert.equal(restored.key,undefined);
+});
+test('older reports keep missing metadata explicit',()=>{
+  const item=lab().report;
+  delete item.metadata.min_severity;
+  delete item.metadata.files_skipped;
+  const r=R.parse(item);
+  assert.match(R.brief(r),/severity unknown/);
+  assert.ok(R.compare(r.report,revised().report).caution);
+});
+
+// Exercise template and controller code with inert element stubs. No browser or network.
+const vm=require('node:vm');
+const fs=require('node:fs');
+function controller(local=false) {
+  const slots=new Map();
+  function slot(key){
+    if(local && key==='#boot-data')return null;
+    if(!slots.has(key))slots.set(key,{innerHTML:'',dataset:{},value:'',
+      querySelectorAll:()=>[],showModal(){this.open=true;},close(){this.open=false;}});
+    return slots.get(key);
+  }
+  if(!local)slot('#boot-data').textContent=JSON.stringify(initial);
+  const context=vm.createContext({
+    document:{querySelector:slot,querySelectorAll:()=>[],addEventListener:()=>{}},
+    window:{addEventListener:()=>{},scrollTo:()=>{}},
+    drawOrbit:()=>{}, clearInterval:()=>{}, console
+  });
+  for(const filename of ['review.js','app.js']){
+    const source=fs.readFileSync(path.resolve(__dirname,'../satvuln/web',filename),'utf8');
+    const code=filename==='app.js'?source.slice(0,source.lastIndexOf('(async()=>{')):source;
+    vm.runInContext(code,context,{filename});
+  }
+  context.seed=structuredClone(initial);
+  const call=src=>vm.runInContext(src,context);
+  call('boot=seed;start()');
+  return {call,slot};
+}
+test('dashboard templates, severity filtering, review drawer and comparisons',()=>{
+  const {call,slot}=controller();
+  assert.match(slot('#view').innerHTML,/Mission overview/);
+  assert.match(slot('#view').innerHTML,/Import report/);
+  assert.equal(slot('#nav-count').textContent,43);
+  call("go('findings',{severity:'CRITICAL'})");
+  assert.equal(slot('#results').innerHTML.match(/<tr data-id/g).length,9);
+  call('details(run(),0)');
+  assert.match(slot('#modal').innerHTML,/Save review/);
+  call("go('history')");
+  assert.match(slot('#comparison').innerHTML,/2 matched after a line shift/);
+  assert.match(slot('#comparison').innerHTML,/Export handover summary/);
+  call("go('library')");
+  assert.match(slot('#adv-items').innerHTML,/Local references/);
+});
+test('served UI offers local scans and all server export types',()=>{
+  const {call,slot}=controller(true);
+  assert.match(slot('#view').innerHTML,/New scan/);
+  call('scanDialog()');
+  assert.equal(slot('#modal').innerHTML.match(/name="modules"/g).length,6);
+  call('exportDialog()');
+  for(const name of ['review','json','summary','html','md','sarif']){
+    assert.ok(slot('#modal').innerHTML.includes('data-export="'+name+'"'));
+  }
+});
+test('imported values render as text in tables and details',()=>{
+  const {call,slot}=controller();
+  call("run().report.findings[0].title='<i>private & item</i>';overview();details(run(),0)");
+  for (const key of ['#view','#modal']) {
+    assert.ok(!slot(key).innerHTML.includes('<i>private'));
+    assert.ok(slot(key).innerHTML.includes('&lt;i&gt;private &amp; item&lt;/i&gt;'));
+  }
+});

@@ -174,13 +174,13 @@ def _safe_run(cmd: List[str], timeout: int = 120) -> Optional[subprocess.Complet
         return None
 
 
-def get_tool_status() -> List[Dict[str, str]]:
+def get_tool_status(probe_versions: bool = True) -> List[Dict[str, str]]:
     """Inspect host environment and return availability status for every registered tool."""
     rows: List[Dict[str, str]] = []
     for spec in TOOL_REGISTRY:
         path = shutil.which(spec.binary)
         version = ""
-        if path:
+        if path and probe_versions:
             ver_proc = _safe_run([path, "--version"], timeout=5)
             if ver_proc and ver_proc.returncode == 0 and (ver_proc.stdout or ver_proc.stderr):
                 first_line = (ver_proc.stdout or ver_proc.stderr).strip().splitlines()[0]

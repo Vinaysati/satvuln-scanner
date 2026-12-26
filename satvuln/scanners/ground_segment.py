@@ -151,7 +151,7 @@ def scan_ground_config(file_path: Path) -> Tuple[List[Finding], int]:
                         "A mission/ground-station service is configured to listen on all interfaces (`0.0.0.0` or `::`), "
                         "widening its attack surface beyond localhost or dedicated management VLANs."
                     ),
-                    evidence=stripped[:120],
+                    evidence="Wildcard bind directive (line withheld)",
                     remediation="Bind services to 127.0.0.1 or a segregated, firewall-restricted management subnet.",
                     standard_ref="NIST SP 800-53 SC-7 / CM-7",
                 )
@@ -173,7 +173,7 @@ def scan_ground_config(file_path: Path) -> Tuple[List[Finding], int]:
                         "Found a non-local `http://` URL in ground-segment configuration. API tokens, "
                         "telemetry payloads, or control commands sent over plain HTTP lack confidentiality and integrity."
                     ),
-                    evidence=stripped[:140],
+                    evidence="Non-local HTTP endpoint (URL withheld)",
                     remediation="Enforce HTTPS/WSS with TLS 1.3 (or mTLS) for all ground-station APIs and webhooks.",
                     standard_ref="NIST SP 800-53 SC-8 / CWE-319",
                 )
@@ -195,7 +195,7 @@ def scan_ground_config(file_path: Path) -> Tuple[List[Finding], int]:
                         "Wildcard CORS (`*`) permits arbitrary web origins to interact with ground-segment API "
                         "responses in operator browsers."
                     ),
-                    evidence=stripped[:120],
+                    evidence="Wildcard cross-origin directive (line withheld)",
                     remediation="Restrict CORS allow-lists strictly to trusted mission-control web origins.",
                     standard_ref="CWE-942 / NIST SP 800-53 AC-3",
                 )
@@ -216,7 +216,7 @@ def scan_ground_config(file_path: Path) -> Tuple[List[Finding], int]:
                         target=target,
                         location=f"line {line_no}",
                         description=msg,
-                        evidence=stripped[:120],
+                        evidence=f"{svc_name} service directive (line withheld)",
                         remediation=f"Disable `{svc_name}` when unused, bind to localhost, and wrap remote access in SSH/WireGuard/mTLS.",
                         standard_ref="NIST SP 800-53 CM-7 / SC-7",
                     )

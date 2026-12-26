@@ -72,7 +72,6 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
     target_path = getattr(args, "target", "") or ""
     live_host = getattr(args, "live_host", None)
     authorized = bool(getattr(args, "authorized", False))
-    ports = _parse_ports(getattr(args, "ports", None))
     integrations = (
         [t.strip() for t in args.integrate.split(",") if t.strip()]
         if getattr(args, "integrate", None)
@@ -84,7 +83,11 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
         print("Error: Provide a target path or --live-host with --authorized.", file=sys.stderr)
         return 1
 
+    if args.fail_on and Severity(args.min_severity).rank > Severity(args.fail_on).rank:
+        print("Minimum severity would hide findings required by the CI gate.", file=sys.stderr)
+        return 1
     try:
+        ports = _parse_ports(getattr(args, "ports", None))
         result = run_scan(
             target_path=target_path,
             modules=modules,
@@ -111,6 +114,9 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
     if args.sarif_out:
         print(f"[+] SARIF 2.1.0 saved to  : {write_sarif_report(result, Path(args.sarif_out))}")
 
+    if args.fail_on and result.risk_rating == "UNASSESSED":
+        print("No content inspected. CI gate cannot pass.", file=sys.stderr)
+        return 1
     if args.fail_on:
         threshold = Severity(args.fail_on).rank
         if any(f.severity.rank >= threshold for f in result.findings):
@@ -172,7 +178,18 @@ def _handle_nvd(args: argparse.Namespace) -> int:
 
 
 def _handle_gui(args: argparse.Namespace) -> int:
-    return run_gui_server(host=args.host, port=args.port, open_browser=not args.no_open)
+    try:
+        if args.portable:
+            from satvuln.mission import write_portable
+            output = write_portable(Path(args.portable))
+            print(f"Portable review workspace saved to {output}")
+            return 0
+        return run_gui_server(host=args.host, port=args.port, open_browser=not args.no_open,
+                              workspace=args.workspace)
+    except (OSError, ValueError, OverflowError) as exc:
+        print(f"GUI could not start. {exc}", file=sys.stderr)
+        print("For offline review use python3 -m satvuln gui --portable MissionControl.html", file=sys.stderr)
+        return 1
 
 
 def _handle_rf_capture(args: argparse.Namespace) -> int:
@@ -270,8 +287,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor", help="Check installed open-source satellite & security tool integrations.")
 
     p_gui = sub.add_parser("gui", help="Launch the SatVulnScan Pro Mission Control web GUI.")
-    p_gui.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
+    p_gui.add_argument("--host", default="127.0.0.1", help="Loopback only (127.0.0.1 or localhost).")
     p_gui.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765).")
+    p_gui.add_argument("--workspace", type=Path, default=Path.cwd(), help="Directory accessible to local GUI scans.")
+    p_gui.add_argument("--portable", metavar="FILE", help="Write a self-contained offline HTML review workspace and exit.")
     p_gui.add_argument("--no-open", action="store_true", help="Do not auto-open the web browser.")
 
     p_rf = sub.add_parser("rf-capture", help="Passive receive-only (RX) RF/SDR & Dish LNB spectrum capture.")

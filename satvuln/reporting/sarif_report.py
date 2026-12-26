@@ -81,11 +81,15 @@ def render_sarif_report(result: ScanResult) -> str:
                 },
                 "invocations": [
                     {
-                        "executionSuccessful": True,
+                        "executionSuccessful": result.risk_rating != "UNASSESSED",
                         "endTimeUtc": result.metadata.scan_time_utc,
                     }
                 ],
                 "properties": {
+                    "min_severity": result.metadata.min_severity,
+                    "files_skipped": result.metadata.files_skipped,
+                    "files_partial": result.metadata.files_partial,
+                    "synthetic": result.metadata.synthetic,
                     "risk_score": result.risk_score,
                     "risk_rating": result.risk_rating,
                     "modules_executed": result.metadata.modules_executed,

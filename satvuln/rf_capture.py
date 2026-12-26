@@ -119,7 +119,7 @@ def compute_if_frequency_mhz(rf_freq_mhz: float, lnb_lo_mhz: float) -> float:
     return round(abs(rf_freq_mhz - lnb_lo_mhz), 6)
 
 
-def detect_sdr_hardware() -> Dict[str, Any]:
+def detect_sdr_hardware(probe: bool = True) -> Dict[str, Any]:
     """Safely detect installed SDR drivers/utilities and connected RX-capable hardware."""
     tools = []
     for binary, label, repo, install_hint in SDR_TOOLS:
@@ -138,7 +138,7 @@ def detect_sdr_hardware() -> Dict[str, Any]:
     devices: List[str] = []
     # Safe non-destructive hardware probe if SoapySDRUtil or hackrf_info exists
     soapy = shutil.which("SoapySDRUtil")
-    if soapy:
+    if probe and soapy:
         try:
             proc = subprocess.run([soapy, "--find"], capture_output=True, text=True, timeout=4, shell=False, check=False)
             for line in (proc.stdout or "").splitlines():
@@ -148,7 +148,7 @@ def detect_sdr_hardware() -> Dict[str, Any]:
             pass
 
     hackrf = shutil.which("hackrf_info")
-    if hackrf:
+    if probe and hackrf:
         try:
             proc = subprocess.run([hackrf], capture_output=True, text=True, timeout=3, shell=False, check=False)
             if proc.returncode == 0 and "Board ID" in (proc.stdout or ""):
@@ -415,6 +415,11 @@ def capture_and_analyze(
 
     Returns a complete JSON-serializable report dict with spectrum, peaks, anomalies, and metadata.
     """
+    if fft_size not in (64, 128, 256, 512, 1024, 2048, 4096, 8192):
+        raise ValueError("Choose a power of two from 64 to 8192 for FFT size.")
+    if not (0 < rf_freq_mhz <= 1000000 and 0 <= lnb_lo_mhz <= 1000000
+            and 1 <= sample_rate_hz <= 1000000000 and -200 <= gain_db <= 200):
+        raise ValueError("Check RF frequency, oscillator, sample rate and gain.")
     src = source.strip().lower()
     if_freq_mhz = compute_if_frequency_mhz(rf_freq_mhz, lnb_lo_mhz)
     if_freq_hz = int(round(if_freq_mhz * 1_000_000))
@@ -433,8 +438,17 @@ def capture_and_analyze(
         fpath = Path(iq_file)
         if not fpath.is_file():
             raise FileNotFoundError(f"IQ file not found: {iq_file}")
-        raw = fpath.read_bytes()
+        # Only the prefix used by the FFT is needed, even for large recordings.
+        width = {"cu8": 2, "cs8": 2, "cs16": 4, "cf32": 8}.get(iq_format.strip().lower())
+        if not width:
+            raise ValueError("Unsupported IQ format.")
+        with fpath.open("rb") as stream:
+            raw = stream.read(width * max(num_samples, 8192))
+        if len(raw) < width:
+            raise ValueError("No complete IQ sample in file.")
         samples = decode_iq_bytes(raw, fmt=iq_format, max_samples=max(num_samples, 8192))
+        if not all(math.isfinite(s.real) and math.isfinite(s.imag) for s in samples):
+            raise ValueError("IQ data includes non-finite samples.")
         mode_label = f"OFFLINE IQ FILE ({fpath.name}, {iq_format})"
     elif src == "rtl_sdr":
         rtl_bin = shutil.which("rtl_sdr")
