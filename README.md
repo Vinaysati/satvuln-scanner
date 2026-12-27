@@ -1,16 +1,49 @@
-# SatVulnScan Pro · 3.1 beta
+<h1 align="center">
+  <img src="docs/mark.svg" alt="" width="40" height="40" align="center">
+  SatVulnScan Pro
+</h1>
 
-Review local aerospace security assessments, compare two runs and hand off a remediation queue. The Python app uses the standard library and starts on loopback. A separate HTML build handles offline review without Python. See [the product audit](PRODUCT_AUDIT.md) for test evidence, limitations and release conditions.
+<p align="center">
+  <strong>Satellite security assessment and offline review</strong>
+</p>
+<p align="center">
+  <a href="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml"><img alt="SatVulnScan CI" src="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml/badge.svg?branch=main"></a>
+  <a href="pyproject.toml"><img alt="Python 3.9 or newer" src="https://img.shields.io/badge/Python-3.9%2B-3979ad?logo=python&amp;logoColor=white"></a>
+  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta" src="https://img.shields.io/badge/Version-3.1_beta-42c9b1"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-64748b"></a>
+</p>
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#local-and-portable-modes">Offline review</a> ·
+  <a href="PRODUCT_AUDIT.md">Product audit</a>
+</p>
 
-## Start from source
+SatVulnScan brings firmware, ground station settings, telemetry, packet captures, RF configuration and software inventories into one local dashboard. Open a finding to inspect its evidence, assign an owner and compare the result with the next assessment.
 
-Use Python 3.9 or newer from the checkout.
+[![Mission Control dashboard showing 43 synthetic findings across six modules](docs/screenshots/overview.png)](docs/screenshots/overview.png)
+
+## Quick start
+
+Use Python 3.9 or newer. The core app uses only the Python standard library.
 
 ```sh
+git clone https://github.com/Vinaysati/satvuln-scanner.git
+cd satvuln-scanner
 python3 -m satvuln gui
 ```
 
-The browser opens at [127.0.0.1:8765](http://127.0.0.1:8765). Use `--port 0` to choose an available local port or `--no-open` to leave the URL in the terminal. Stop the server with Ctrl+C. The current directory is the default workspace. Set a different directory with `--workspace "/path/to/project"`.
+The browser opens at [127.0.0.1:8765](http://127.0.0.1:8765) with two synthetic assessments. Open **History** to see which 12 findings disappeared when the lab's ground station settings changed. The demo works without a radio receiver or a connection to a satellite.
+
+## Screenshots
+
+These screenshots show the bundled synthetic lab in Chrome. Select any image to open it at full size.
+
+| Filter findings | Review evidence |
+| --- | --- |
+| [![Nine critical lab findings filtered by severity](docs/screenshots/findings.png)](docs/screenshots/findings.png) | [![Finding details with evidence, remediation, owner and review notes](docs/screenshots/review.png)](docs/screenshots/review.png) |
+| **Compare assessments** | **Explore the RF lab** |
+| [![Comparison showing 31 recurring findings and 12 absent from the second run](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Synthetic receiver spectrum, waterfall and carrier peaks](docs/screenshots/rf-lab.png)](docs/screenshots/rf-lab.png) |
 
 ## First review
 
@@ -44,6 +77,8 @@ Open the HTML file in a modern browser with JavaScript enabled. The file contain
 
 ## Boundaries and interpretation
 
+Use `--port 0` to choose an available local port or `--no-open` to print the URL without opening a browser. Stop the server with Ctrl+C. The current directory is the default workspace. Set a different directory with `--workspace "/path/to/project"`.
+
 - The GUI is for one operator on a trusted machine. Use regular files in a stable local directory. Do not expose the server through a network tunnel or use it as a multi-tenant service.
 - The GUI accepts up to 5,000 entries, 64 MiB per file and 256 MiB per assessment. Results are limited to 10,000 findings and 12 MiB for a new scan. Imports are limited to 32 MiB. The server retains ten scan results in memory. The tab holds the two lab runs plus ten other reports.
 - Local modules cover protocol samples, packet captures, firmware, ground settings, RF configuration and supply-chain manifests. Files inspected counts content read by a module. It does not prove successful parsing or complete coverage. Firmware reads are limited to a prefix.
@@ -61,6 +96,10 @@ python3 tools/build_beta.py dist
 ```
 
 Node is used for development tests only. The ZIP includes a Python zipapp, launchers, an offline review workspace, an audit, a license and a short guide. Extract the archive before launching. There is no automatic publication step.
+
+### Reproduce the screenshots
+
+The [screenshots workflow](.github/workflows/screenshots.yml) runs the local app in an empty temporary workspace and captures the synthetic lab. Run it manually from GitHub Actions to download fresh PNGs. Playwright and Chrome are only needed for this browser test.
 
 ## License
 

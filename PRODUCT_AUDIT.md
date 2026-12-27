@@ -36,7 +36,9 @@ The review identifies 31 recurring observations, two of which moved by one line,
 ## Verification record
 
 - Python 3.11, 3.14 and 3.15 each ran 23 tests. 22 passed and the loopback integration test skipped because the execution environment denied socket binding. The same HTTP handler was tested in memory, including sessions, scope, concurrent work, two independent exports, eviction and RF demo input.
-- Twelve Node tests passed for comparison, malformed imports, review round trips, private summaries and UI templates using inert stubs. There was no live DOM or visual browser verification. The browser policy blocked local HTML navigation.
+- Twelve Node tests passed for comparison, malformed imports, review round trips, private summaries and UI templates using inert stubs. The local environment blocked direct browser verification of the portable file.
+- [GitHub Actions](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52074750994) passed on Linux with Python 3.10, 3.11, 3.12 and 3.14. The [initial CI run](https://github.com/Vinaysati/satvuln-scanner/actions/runs/51998249328) also confirmed the loopback test passed on Python 3.11.
+- [Chrome screenshots and smoke tests](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52074750997) exercised the served app using synthetic data. Checks covered the initial count, critical filter, saved review status, comparison totals, RF demo and horizontal overflow at 390 px. The [README gallery](README.md#screenshots) shows these workflows.
 - Built a wheel, installed it into an isolated directory and generated the portable application outside the repository. Extracted the distribution and generated a second copy with the packaged Python application. The macOS launcher passed shell syntax validation.
 - No external customer targets, live intelligence lookups, installed scanner adapters or connected radio hardware were used to validate the beta.
 
@@ -44,7 +46,7 @@ The review identifies 31 recurring observations, two of which moved by one line,
 
 | Before | Required evidence | Suggested owner |
 | --- | --- | --- |
-| Customer pilot | Exercise the live server in Chrome and Safari, verify 390 px and laptop layouts, keyboard navigation, dialogs, downloads, review recovery and two-tab export isolation. Run the real socket test on a host that permits loopback. | QA |
+| Customer pilot | Verify Safari and the portable file in real browsers. Check touch and keyboard navigation, dialogs, downloads, recovery from a saved review and two-tab export isolation. | QA |
 | Processing untrusted archives or shared workspaces | Isolate processing in a restricted worker, cap memory and wall time, handle parser failures explicitly, validate path changes between preflight and read, test cancellation and workspace cleanup. Keep optional tools disabled in sensitive pilots. | Engineering |
 | Marketing accuracy or compliance | Have a domain reviewer validate advisory version ranges, vendor references and SPARTA mappings. Replace severity-derived scores with documented vectors wherever CVSS is published. Track a dated, labeled test set and measure false positives, false negatives and incomplete parsing by module. | Research |
 | Shared team deployment | Specify authentication, role boundaries, tenant isolation, retention, deletion, audit records and backup recovery. The beta keeps notes in one tab and full reports in process memory. | Product and security |
