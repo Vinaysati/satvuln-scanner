@@ -12,6 +12,7 @@ from satvuln.integrations import run_integrations
 from satvuln.intel import query_osv_batch
 from satvuln.models import Finding, ScanMetadata, ScanResult, Severity
 from satvuln.scanners.firmware_audit import FIRMWARE_EXTENSIONS, scan_firmware_file
+from satvuln.scanners.fsw_sast import SAST_EXTENSIONS, scan_fsw_source
 from satvuln.scanners.ground_segment import (
     CONFIG_EXTENSIONS,
     audit_authorized_endpoint,
@@ -23,7 +24,7 @@ from satvuln.scanners.rf_config_audit import RF_EXTENSIONS, scan_rf_config
 from satvuln.scanners.supply_chain import extract_components_from_file, scan_supply_chain_file
 from satvuln.sparta import enrich_finding
 
-ALL_MODULES = ("protocol", "pcap", "firmware", "ground", "rf", "supply_chain")
+ALL_MODULES = ("protocol", "pcap", "firmware", "ground", "rf", "supply_chain", "fsw_sast")
 
 IGNORED_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".pytest_cache"}
 
@@ -170,6 +171,11 @@ def run_scan(
 
             if "rf" in enabled and (suffix in RF_EXTENSIONS):
                 f_list, b = scan_rf_config(file_path)
+                all_findings.extend(f_list)
+                file_bytes = max(file_bytes, b)
+
+            if "fsw_sast" in enabled and (suffix in SAST_EXTENSIONS):
+                f_list, b = scan_fsw_source(file_path)
                 all_findings.extend(f_list)
                 file_bytes = max(file_bytes, b)
 

@@ -20,6 +20,8 @@ class Advisory:
     remediation: str
     standard_ref: str
     min_affected: str = "0.0.0"
+    cvss_score: float = 0.0
+    cvss_vector: str = ""
 
 
 # Strictly curated defensive vulnerability & hardening advisories for aerospace/SATCOM stacks.
@@ -42,6 +44,8 @@ ADVISORIES: Tuple[Advisory, ...] = (
             "disable unused network protocols, and isolate management interfaces behind authenticated gateways."
         ),
         standard_ref="CCSDS 350.0-G-3 / NIST SP 800-53 SI-2",
+        cvss_score=9.8,
+        cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
     ),
     Advisory(
         id="SAT-CVE-2018-16524",
@@ -59,6 +63,8 @@ ADVISORIES: Tuple[Advisory, ...] = (
             "and enforce strict packet length validation before parsing."
         ),
         standard_ref="CWE-119 / NIST SP 800-53 SI-2",
+        cvss_score=8.1,
+        cvss_vector="CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
     ),
     Advisory(
         id="SAT-CVE-2022-3786",
@@ -77,6 +83,8 @@ ADVISORIES: Tuple[Advisory, ...] = (
             "for satellite ground-link endpoints."
         ),
         standard_ref="NIST SP 800-53 SC-13 / CWE-787",
+        cvss_score=7.5,
+        cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
     ),
     Advisory(
         id="SAT-CVE-2023-0286",
@@ -225,6 +233,8 @@ ADVISORIES: Tuple[Advisory, ...] = (
         ),
         remediation="Upgrade requests to >= 2.32.0 and enforce explicit redirect allow-lists.",
         standard_ref="CWE-200 / NIST SP 800-53 SC-8",
+        cvss_score=6.1,
+        cvss_vector="CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:N/A:N",
     ),
     Advisory(
         id="SAT-CVE-2024-35195",

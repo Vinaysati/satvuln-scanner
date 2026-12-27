@@ -30,6 +30,7 @@ from satvuln.rf_capture import (
     compute_psd_spectrum,
     decode_iq_bytes,
 )
+from satvuln.scanners.fsw_sast import scan_fsw_source
 from satvuln.scanners.ground_segment import _is_single_host_target
 from satvuln.scanners.rf_config_audit import _tle_checksum_valid
 
@@ -277,6 +278,66 @@ class TestSatVulnScan(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_fsw_sast_discovers_c_and_python_bugs(self) -> None:
+        c_file = Path(self._tmp.name) / "ccsds_parser.c"
+        c_file.write_text(
+            '#include <string.h>\n'
+            'void handle_tc(char *pkt, int pkt_len) {\n'
+            '  char buf[64];\n'
+            '  memcpy(buf, pkt, pkt_len);\n'
+            '  strcpy(buf, pkt);\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        c_findings, _ = scan_fsw_source(c_file)
+        c_ids = {f.id for f in c_findings}
+        self.assertIn("SAT-SAST-C-UNCHECKED-MEMCPY", c_ids)
+        self.assertIn("SAT-SAST-C-UNBOUNDED-COPY", c_ids)
+
+        py_file = Path(self._tmp.name) / "gs_client.py"
+        py_file.write_text(
+            "import pickle, yaml, requests, subprocess\n"
+            "def ingest(blob, cmd):\n"
+            "  obj = pickle.loads(blob)\n"
+            "  cfg = yaml.load(blob)\n"
+            "  requests.get('https://gs.local/api', verify=False)\n"
+            "  subprocess.run(cmd, shell=True)\n"
+            "  return obj, cfg\n",
+            encoding="utf-8",
+        )
+        py_findings, _ = scan_fsw_source(py_file)
+        py_ids = {f.id for f in py_findings}
+        self.assertIn("SAT-SAST-PY-UNSAFE-DESER", py_ids)
+        self.assertIn("SAT-SAST-PY-YAML-UNSAFE", py_ids)
+        self.assertIn("SAT-SAST-PY-TLS-VERIFY-OFF", py_ids)
+        self.assertIn("SAT-SAST-PY-SHELL-EXEC", py_ids)
+
+    def test_rf_dsp_cfar_flatness_and_baseline_diff(self) -> None:
+        import cmath
+        import math
+
+        sr = 1_024_000.0
+        base_samples = [0.02 * cmath.exp(2j * math.pi * 10_000.0 * (n / sr)) for n in range(1024)]
+        base_psd = compute_psd_spectrum(base_samples, center_rf_mhz=436.5, sample_rate_hz=sr, fft_size=512)
+        self.assertIn("spectral_flatness", base_psd)
+        self.assertIn("spectral_kurtosis", base_psd)
+        self.assertIn("noise_sigma_db", base_psd)
+
+        active_samples = [
+            base_samples[n] + 0.7 * cmath.exp(2j * math.pi * 200_000.0 * (n / sr))
+            for n in range(1024)
+        ]
+        diff_psd = compute_psd_spectrum(
+            active_samples,
+            center_rf_mhz=436.5,
+            sample_rate_hz=sr,
+            fft_size=512,
+            baseline_psd_dbfs=base_psd["psd_dbfs"],
+        )
+        self.assertIsNotNone(diff_psd["baseline_diff"])
+        self.assertGreaterEqual(len(diff_psd["baseline_diff"]["new_carriers"]), 1)
+        self.assertTrue(any("Unscheduled / New Carrier" in a["title"] for a in diff_psd["anomalies"]))
 
 
 if __name__ == "__main__":
