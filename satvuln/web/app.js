@@ -484,9 +484,13 @@ function plot(r){
   for(let i=0;i<=4;i++){
     const y=20+i*55;ctx.fillText(Math.round(low*i/4),4,y+5);
     ctx.beginPath();ctx.moveTo(46,y);ctx.lineTo(950,y);ctx.stroke();
-    ctx.fillText(r.freqs_mhz[Math.floor((r.freqs_mhz.length-1)*i/4)].toFixed(3),46+i*202,272);
+    const index=Math.round((r.freqs_mhz.length-1)*i/4);
+    const label=r.freqs_mhz[index].toFixed(3)+(i===4?' MHz':'');
+    ctx.textAlign=i===0?'left':i===4?'right':'center';
+    ctx.fillText(label,46+904*index/(r.freqs_mhz.length-1),272);
+    ctx.textAlign='left';
   }
-  ctx.fillText('MHz',903,272);ctx.beginPath();ctx.strokeStyle='#5ef2d1';ctx.lineWidth=2;
+  ctx.beginPath();ctx.strokeStyle='#5ef2d1';ctx.lineWidth=2;
   const n=r.psd_dbfs.length;
   r.psd_dbfs.forEach((db,i)=>{
     const v=Math.max(0,Math.min(1,db/low));

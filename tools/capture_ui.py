@@ -42,11 +42,11 @@ def capture(url: str, output: Path):
         expect(page.locator("h1")).to_have_text("Mission overview")
         expect(page.locator(".hero .tag")).to_contain_text("Synthetic lab")
         expect(page.locator("#nav-count")).to_have_text("43")
-        shot("overview", height=1080)
+        shot("overview", height=1096)
 
         page.locator('[data-severity="CRITICAL"]').click()
         expect(page.locator("#results tbody tr")).to_have_count(9)
-        shot("findings", height=980)
+        shot("findings", width=1280, height=1040)
         page.locator("#results .row-title").first.click()
         expect(page.locator("#review-form")).to_be_visible()
         page.locator('[name="stage"]').select_option("Reviewing")
@@ -60,7 +60,7 @@ def capture(url: str, output: Path):
         page.locator('nav [data-go="history"]').click()
         expect(page.locator('[data-diff="absent"] b')).to_have_text("12")
         expect(page.locator('[data-diff="same"] b')).to_have_text("31")
-        shot("history", height=1020)
+        shot("history", height=988)
 
         page.locator('nav [data-go="rf"]').click()
         expect(page.locator("#source")).to_have_value("demo")
@@ -70,7 +70,7 @@ def capture(url: str, output: Path):
             assert response.value.ok
             expect(page.locator("#capture")).to_be_enabled()
         expect(page.locator("#spectrum")).to_contain_text("SYNTHETIC DEMO")
-        shot("rf-lab", height=1050)
+        shot("rf-lab", height=988)
 
         page.locator('nav [data-go="overview"]').click()
         page.set_viewport_size({"width": 390, "height": 844})
