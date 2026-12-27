@@ -41,11 +41,11 @@ def capture(url: str, output: Path):
         page.goto(url)
         expect(page.locator("h1")).to_have_text("Mission overview")
         expect(page.locator(".hero .tag")).to_contain_text("Synthetic lab")
-        expect(page.locator("#nav-count")).to_have_text("43")
+        expect(page.locator("#nav-count")).to_have_text("45")
         shot("overview", height=1096)
 
         page.locator('[data-severity="CRITICAL"]').click()
-        expect(page.locator("#results tbody tr")).to_have_count(9)
+        expect(page.locator("#results tbody tr")).to_have_count(6)
         shot("findings", width=1280, height=1040)
         page.locator("#results .row-title").first.click()
         expect(page.locator("#review-form")).to_be_visible()
@@ -58,8 +58,8 @@ def capture(url: str, output: Path):
         page.locator("#toast").wait_for(state="hidden")
 
         page.locator('nav [data-go="history"]').click()
-        expect(page.locator('[data-diff="absent"] b')).to_have_text("12")
-        expect(page.locator('[data-diff="same"] b')).to_have_text("31")
+        expect(page.locator('[data-diff="absent"] b')).to_have_text("11")
+        expect(page.locator('[data-diff="same"] b')).to_have_text("34")
         shot("history", height=988)
 
         page.locator('nav [data-go="rf"]').click()
@@ -70,7 +70,16 @@ def capture(url: str, output: Path):
             assert response.value.ok
             expect(page.locator("#capture")).to_be_enabled()
         expect(page.locator("#spectrum")).to_contain_text("SYNTHETIC DEMO")
-        shot("rf-lab", height=988)
+        expect(page.locator(".floor-check")).to_contain_text("8 FFT windows")
+        page.locator('[data-do="setReference"]').click()
+        expect(page.locator('#comparison-note')).to_contain_text("Reference saved")
+        with page.expect_response("**/api/rf/capture") as response:
+            page.locator("#capture").click()
+        assert response.value.ok
+        expect(page.locator('#comparison-note')).to_contain_text("Median floor change")
+        shot("rf-lab", height=1280)
+        page.locator('[data-do="clearReference"]').click()
+        expect(page.locator('#comparison-note')).to_contain_text("Compare the next snapshot")
 
         page.locator('nav [data-go="overview"]').click()
         page.set_viewport_size({"width": 390, "height": 844})

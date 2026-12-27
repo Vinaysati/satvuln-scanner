@@ -156,6 +156,8 @@ def run_scan(
 
             if "pcap" in enabled and (suffix in PCAP_EXTENSIONS):
                 f_list, b = scan_pcap_file(file_path)
+                if not b:
+                    metadata.captures_unassessed += 1
                 all_findings.extend(f_list)
                 file_bytes = max(file_bytes, b)
 
@@ -200,7 +202,12 @@ def run_scan(
                 metadata.files_skipped += 1
 
         if metadata.files_skipped:
-            metadata.notes.append(f"{metadata.files_skipped} files were unsupported, empty or unreadable.")
+            metadata.notes.append(f"Skipped or unassessed files · {metadata.files_skipped}.")
+        if metadata.captures_unassessed:
+            metadata.notes.append(
+                f"Unassessed captures · {metadata.captures_unassessed}. Invalid, truncated, empty, "
+                "unsupported or over-limit capture. No usable payload was assessed for those files."
+            )
         if metadata.files_partial:
             metadata.notes.append(f"{metadata.files_partial} firmware files had only a prefix inspected.")
         if not metadata.files_inspected:

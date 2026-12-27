@@ -13,10 +13,7 @@ from satvuln.models import Finding, Severity
 
 # Maps finding ID prefixes / categories -> (SPARTA-style technique/area ref, Tactic name)
 SPARTA_BY_PREFIX: Tuple[Tuple[str, str, str], ...] = (
-    ("SAT-PROTO-CCSDS-TC-NO-SECHDR", "ST-0001 / IA-0001", "Initial Access / Unauthenticated Command Link"),
-    ("SAT-PROTO-CCSDS-TC-CLEARTEXT", "EXF-0001 / REC-0005", "Reconnaissance / Unencrypted Command & Telemetry"),
-    ("SAT-PROTO-CCSDS-TM-CLEARTEXT", "REC-0005", "Reconnaissance / Eavesdrop RF Downlink"),
-    ("SAT-PROTO-CCSDS-SEQ-REUSE", "IA-0002 / EX-0003", "Execution / Command Replay Risk"),
+    ("SAT-PROTO-CCSDS-", "N/A", "Packet observation only"),
     ("SAT-PROTO-MAV", "IA-0001 / EX-0003", "Initial Access / Unsigned Telemetry-Command Link"),
     ("SAT-PROTO-CSP", "IA-0001 / DEF-0002", "Initial Access / Unauthenticated CubeSat Space Protocol"),
     ("SAT-PROTO-AX25", "REC-0005 / IA-0001", "Reconnaissance / Cleartext AX.25 RF Framing"),
@@ -41,7 +38,7 @@ SPARTA_BY_PREFIX: Tuple[Tuple[str, str, str], ...] = (
     ("SAT-RF-NO-INTERFERENCE-DETECT", "IMP-0003", "Impact / Unmonitored RF Interference or Spoofing"),
     ("SAT-RF-TLE-CHECKSUM", "IMP-0002", "Impact / Orbital Ephemeris Integrity Failure"),
     ("SAT-SC-", "SC-0001", "Resource Development / Supply Chain Integrity"),
-    ("SAT-CVE-", "SC-0002 / EX-0004", "Execution / Known Vulnerable Component"),
+    ("SAT-CVE-", "SC-0002 / EX-0004", "Component advisory / Applicability unverified"),
     ("SAT-ADV-", "SC-0002", "Resource Development / Legacy Aerospace Component"),
     ("SAT-EXT-TRIVY", "SC-0002", "Resource Development / Third-Party Vulnerability"),
     ("SAT-EXT-OSV", "SC-0002", "Resource Development / Dependency Vulnerability"),

@@ -15,6 +15,7 @@ from __future__ import annotations
 import cmath
 import math
 import random
+from statistics import median
 import shutil
 import socket
 import struct
@@ -225,13 +226,29 @@ def decode_iq_bytes(raw: bytes, fmt: str = "cu8", max_samples: int = 8192) -> Li
     return samples
 
 
-def _median(vals: List[float]) -> float:
-    s = sorted(vals)
-    n = len(s)
-    if n == 0:
-        return 0.0
-    mid = n // 2
-    return s[mid] if n % 2 == 1 else 0.5 * (s[mid - 1] + s[mid])
+def _floor_change(floors: List[float]) -> Dict[str, Any]:
+    """Compare complete disjoint windows in one snapshot, with no shared receiver history."""
+    count = len(floors)
+    result = {"windows": count, "status": "insufficient", "delta_db": None,
+              "baseline_dbfs": None, "threshold_db": None, "persistent_windows": 0}
+    if count < 6:
+        return result
+    if any(level <= -119.99 for level in floors):
+        result["status"] = "floor-limited"
+        return result
+    baseline, recent = floors[:count // 2], floors[count // 2:]
+    center = median(baseline)
+    mad = median(abs(level - center) for level in baseline)
+    # Require a minimum 6 dB effect even when the estimated spread is tiny.
+    threshold = max(6.0, 4 * 1.4826 * mad)
+    delta = median(recent) - center
+    sign = 1 if delta >= 0 else -1
+    persistent = sum(sign * (value - center) >= threshold for value in recent)
+    changed = abs(delta) >= threshold and persistent >= math.ceil(len(recent) * 0.75)
+    status = ("rise" if delta > 0 else "drop") if changed else "no-shift"
+    result.update(status=status, baseline_dbfs=round(center, 2), delta_db=round(delta, 2),
+                  threshold_db=round(threshold, 2), persistent_windows=persistent)
+    return result
 
 
 def compute_psd_spectrum(
@@ -241,18 +258,19 @@ def compute_psd_spectrum(
     fft_size: int = 512,
     baseline_psd_dbfs: Optional[List[float]] = None,
 ) -> Dict[str, Any]:
-    """Compute averaged Hann-windowed PSD (dBFS) with MAD noise floor, CA-CFAR peak detection,
+    """Compute averaged Hann-windowed PSD (dBFS) with MAD noise floor, adaptive peak detection,
     Wiener spectral flatness, kurtosis, and optional baseline differential comparison.
     """
-    if fft_size & (fft_size - 1) != 0 or fft_size < 64:
-        fft_size = 512
+    if fft_size & (fft_size - 1) != 0 or not 64 <= fft_size <= 8192:
+        raise ValueError("Choose a power of two from 64 to 8192 for FFT size.")
     if len(samples) < fft_size:
-        samples = samples + [0j] * (fft_size - len(samples))
+        raise ValueError("At least one complete FFT window is required.")
 
     window = [0.5 * (1.0 - math.cos(2.0 * math.pi * n / (fft_size - 1))) for n in range(fft_size)]
     win_gain = sum(window) / fft_size
 
-    segments = max(1, min(8, len(samples) // fft_size))
+    segments = max(1, min(16, len(samples) // fft_size))
+    floors: List[float] = []
     accum = [0.0] * fft_size
 
     for seg in range(segments):
@@ -262,9 +280,14 @@ def compute_psd_spectrum(
         spec = _fft_radix2(windowed)
         half = fft_size // 2
         shifted = spec[half:] + spec[:half]
+        powers = []
         for idx, val in enumerate(shifted):
             mag = abs(val) / (fft_size * win_gain)
-            accum[idx] += (mag * mag)
+            powers.append(mag * mag)
+            accum[idx] += powers[-1]
+        # The 35th percentile reduces sensitivity to a small number of strong carriers.
+        floor_power = sorted(powers)[int(fft_size * 0.35)]
+        floors.append(10.0 * math.log10(max(floor_power, 1e-12)))
 
     psd_lin: List[float] = []
     psd_db: List[float] = []
@@ -278,8 +301,8 @@ def compute_psd_spectrum(
         freqs_mhz.append(round(freq, 5))
 
     # 1. Robust MAD (Median Absolute Deviation) noise floor & sigma
-    med_db = _median(psd_db)
-    mad_db = _median([abs(v - med_db) for v in psd_db])
+    med_db = median(psd_db)
+    mad_db = median([abs(v - med_db) for v in psd_db])
     sigma_db = max(0.5, 1.4826 * mad_db)
     noise_floor = med_db
     max_power = max(psd_db)
@@ -297,7 +320,7 @@ def compute_psd_spectrum(
     std_db = math.sqrt(max(var_db, 1e-9))
     kurtosis = round((sum(((v - mean_db) / std_db) ** 4 for v in psd_db) / fft_size) - 3.0, 2)
 
-    # 4. CA-CFAR (Cell-Averaging Constant False Alarm Rate) adaptive carrier detector
+    # 4. Local reference-cell median with guard cells and an adaptive margin
     guard = 3
     ref = 10
     cfar_margin_db = max(7.0, 3.2 * sigma_db)
@@ -312,7 +335,7 @@ def compute_psd_spectrum(
         left_cells = psd_db[max(0, i - guard - ref) : max(0, i - guard)]
         right_cells = psd_db[min(fft_size, i + guard + 1) : min(fft_size, i + guard + 1 + ref)]
         ref_cells = left_cells + right_cells
-        local_noise = _median(ref_cells) if ref_cells else noise_floor
+        local_noise = median(ref_cells) if ref_cells else noise_floor
         local_snr = val - local_noise
         if val >= local_noise + cfar_margin_db and val >= noise_floor + 6.0:
             candidates.append((val, i, local_snr))
@@ -346,30 +369,31 @@ def compute_psd_spectrum(
         if len(peaks) >= 12:
             break
 
-    # 5. Statistical & Baseline-Calibrated RF Anomaly Detection
+    change = _floor_change(floors)
     anomalies: List[Dict[str, str]] = []
-    if spectral_flatness >= 0.72 and snr_db < 6.0:
-        anomalies.append(
-            {
-                "severity": "HIGH",
-                "title": "Broadband Noise / Potential Jamming Signature (High Spectral Flatness)",
-                "detail": (
-                    f"Wiener spectral flatness is {spectral_flatness:.2f} with low peak SNR ({snr_db:.1f} dB) "
-                    f"and MAD noise floor {noise_floor:.1f} dBFS — characteristic of broadband interference or receiver saturation."
-                ),
-            }
-        )
-    elif noise_floor > -32.0:
-        anomalies.append(
-            {
-                "severity": "HIGH",
-                "title": "Elevated Receiver Noise Floor / Saturation Risk",
-                "detail": (
-                    f"MAD noise floor is {noise_floor:.1f} dBFS (sigma={sigma_db:.2f} dB). "
-                    "Verify LNB gain staging, local RF interference, or front-end overload."
-                ),
-            }
-        )
+    if change["status"] in ("rise", "drop"):
+        anomalies.append({
+            "severity": "INFO",
+            "title": f"Sustained noise floor {change['status']}",
+            "detail": (
+                f"{change['delta_db']:+.1f} dB between window groups. Check receiver gain and "
+                "recording conditions. The source of the change is unknown."
+            ),
+        })
+    elif change["status"] == "floor-limited":
+        anomalies.append({
+            "severity": "INFO",
+            "title": "Limited signal variation",
+            "detail": "At least one window reached the measurement floor. Check recording quality.",
+        })
+
+    # Absolute levels depend on gain and units. Flatness alone cannot identify interference.
+    if noise_floor > -32.0 and change["status"] != "floor-limited":
+        anomalies.append({
+            "severity": "INFO",
+            "title": "Elevated receiver level",
+            "detail": f"Median floor {noise_floor:.1f} dBFS. Check gain and recording calibration.",
+        })
 
     wide_peaks = [p for p in peaks if p["est_bw_khz"] >= 180.0 and p["snr_db"] >= 14.0]
     if wide_peaks:
@@ -379,18 +403,21 @@ def compute_psd_spectrum(
                 "title": "Wideband High-SNR Carrier Observed",
                 "detail": (
                     f"Carrier at {wide_peaks[0]['freq_mhz']:.4f} MHz (~{wide_peaks[0]['est_bw_khz']} kHz BW, "
-                    f"CA-CFAR SNR {wide_peaks[0]['cfar_snr_db']} dB). Verify authorized transponder schedule and SDLS/TRANSEC."
+                    f"local SNR {wide_peaks[0]['cfar_snr_db']} dB). Compare with expected activity."
                 ),
             }
         )
 
     baseline_diff: Optional[Dict[str, Any]] = None
-    if baseline_psd_dbfs and len(baseline_psd_dbfs) == fft_size:
-        base_nf = _median(baseline_psd_dbfs)
+    if baseline_psd_dbfs is not None:
+        if len(baseline_psd_dbfs) != fft_size or not all(
+            type(v) in (int, float) and -1000 < v < 1000 for v in baseline_psd_dbfs
+        ):
+            raise ValueError("Baseline must contain one finite power value per FFT bin.")
+        base_nf = median(baseline_psd_dbfs)
         delta_nf = round(noise_floor - base_nf, 2)
         new_spurs = []
-        for p in peaks:
-            bin_idx = freqs_mhz.index(p["freq_mhz"])
+        for bin_idx, p in zip(chosen_indices, peaks):
             delta_bin = round(p["power_dbfs"] - baseline_psd_dbfs[bin_idx], 2)
             if delta_bin >= 10.0:
                 new_spurs.append({"freq_mhz": p["freq_mhz"], "delta_db": delta_bin})
@@ -402,26 +429,25 @@ def compute_psd_spectrum(
         if delta_nf >= 6.0:
             anomalies.append(
                 {
-                    "severity": "CRITICAL",
-                    "title": f"Noise Floor Spike vs Clean Baseline (+{delta_nf} dB)",
+                    "severity": "INFO",
+                    "title": f"Noise floor rise vs supplied baseline (+{delta_nf} dB)",
                     "detail": (
                         f"Passband noise floor rose from {base_nf:.1f} dBFS to {noise_floor:.1f} dBFS. "
-                        "Strong indicator of new broadband interference or jamming relative to calibrated baseline."
+                        "Verify receiver settings and calibration before interpreting this difference."
                     ),
                 }
             )
         if new_spurs:
             anomalies.append(
                 {
-                    "severity": "HIGH",
-                    "title": f"Unscheduled / New Carrier(s) Above Baseline ({len(new_spurs)})",
+                    "severity": "INFO",
+                    "title": f"Unscheduled / New Carrier review · peaks above baseline ({len(new_spurs)})",
                     "detail": (
-                        "Detected new signal(s) >= +10 dB above baseline: "
+                        "Schedule unknown. Peaks at least 10 dB above the corresponding baseline bins: "
                         + ", ".join(f"{s['freq_mhz']:.4f} MHz (+{s['delta_db']} dB)" for s in new_spurs[:4])
                     ),
                 }
             )
-
     return {
         "center_rf_mhz": center_rf_mhz,
         "sample_rate_hz": sample_rate_hz,
@@ -436,6 +462,7 @@ def compute_psd_spectrum(
         "freqs_mhz": freqs_mhz,
         "psd_dbfs": psd_db,
         "peaks": peaks,
+        "floor_change": change,
         "anomalies": anomalies,
         "baseline_diff": baseline_diff,
     }
@@ -506,7 +533,7 @@ def capture_and_analyze(
     if_freq_mhz = compute_if_frequency_mhz(rf_freq_mhz, lnb_lo_mhz)
     if_freq_hz = int(round(if_freq_mhz * 1_000_000))
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    num_samples = max(fft_size * 4, 4096)
+    num_samples = max(fft_size * 8, 4096)
     saved_path = ""
     mode_label = ""
     samples: List[complex] = []
@@ -526,8 +553,8 @@ def capture_and_analyze(
             raise ValueError("Unsupported IQ format.")
         with fpath.open("rb") as stream:
             raw = stream.read(width * max(num_samples, 8192))
-        if len(raw) < width:
-            raise ValueError("No complete IQ sample in file.")
+        if len(raw) < width * fft_size or len(raw) % width:
+            raise ValueError("Supply at least one full FFT window and complete IQ pairs.")
         samples = decode_iq_bytes(raw, fmt=iq_format, max_samples=max(num_samples, 8192))
         if not all(math.isfinite(s.real) and math.isfinite(s.imag) for s in samples):
             raise ValueError("IQ data includes non-finite samples.")
@@ -606,12 +633,14 @@ def capture_and_analyze(
         {
             "timestamp_utc": timestamp,
             "source": src,
+            "iq_format": iq_format.strip().lower() if src == "file" else None,
             "mode_label": mode_label,
             "rx_only": True,
             "lnb_lo_mhz": lnb_lo_mhz,
             "if_freq_mhz": if_freq_mhz,
             "gain_db": gain_db,
-            "samples_analyzed": len(samples),
+            "samples_read": len(samples),
+            "samples_analyzed": analysis["floor_change"]["windows"] * fft_size,
             "saved_iq_path": saved_path,
         }
     )

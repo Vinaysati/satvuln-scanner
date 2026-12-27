@@ -144,6 +144,7 @@ def render_html_report(result: ScanResult) -> str:
       <div>{"Synthetic exercise" if result.metadata.synthetic else "Local assessment"} &bull; Minimum severity {html.escape(result.metadata.min_severity)}</div>
       <div>Skipped {result.metadata.files_skipped} &bull; Partial {result.metadata.files_partial}</div>
       <div><strong>Target:</strong> {target}</div>
+      {f'<div role="alert">Incomplete coverage · {result.metadata.captures_unassessed} captures unassessed</div>' if result.metadata.captures_unassessed else ""}
       <div><strong>UTC:</strong> {scan_time} &bull; <strong>Files:</strong> {result.metadata.files_inspected} &bull; <strong>Time:</strong> {result.metadata.duration_ms:.1f} ms</div>
     </div>
   </header>
@@ -155,7 +156,7 @@ def render_html_report(result: ScanResult) -> str:
         <circle cx="68" cy="68" r="52" stroke="{ring_color}" stroke-width="12" fill="none"
           stroke-dasharray="{circumference:.2f}" stroke-dashoffset="{offset:.2f}"
           stroke-linecap="round" transform="rotate(-90 68 68)" />
-        <text x="68" y="66" text-anchor="middle" fill="#fff" font-size="28" font-weight="800">{score}</text>
+        <text x="68" y="66" text-anchor="middle" fill="#fff" font-size="28" font-weight="800">{"—" if rating == "UNASSESSED" else score}</text>
         <text x="68" y="86" text-anchor="middle" fill="{ring_color}" font-size="11" font-weight="700">{rating}</text>
       </svg>
       <div class="sub" style="margin-top:6px">Composite Risk Score (0–100)</div>

@@ -225,3 +225,10 @@ summary .severity{margin:0 8px}
   .count{display:none}.meter{gap:4px}.gauge{width:78px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.floor-check{display:grid;gap:4px;margin:14px 0;padding:12px 14px;background:#11232f;border-left:3px solid #5ef2d1;border-radius:5px}
+.floor-check b{font-size:14px}
+.floor-check small{color:#b7cbd9}
+.floor-check:not([data-floor="no-shift"]){border-color:#f7bf72}
+.rf-reference{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0 16px}
+.rf-reference small{color:#b7cbd9;flex:1 1 220px}

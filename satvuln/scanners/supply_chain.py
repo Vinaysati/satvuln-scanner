@@ -12,8 +12,23 @@ from satvuln.models import Confidence, Finding, Severity
 
 MODULE_NAME = "supply_chain"
 
-REQ_LINE_RE = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*(?:==|>=|<=|~=|!=|>|<)\s*([0-9][A-Za-z0-9._+-]*)")
-CMAKE_VER_RE = re.compile(r"(?i)(?:set|find_package)\s*\(\s*([A-Za-z0-9_+-]+)(?:_VERSION)?\s+[\"']?v?(\d+\.\d+(?:\.\d+)?)")
+# Reject exclusions, open ranges, environment markers and wildcard pins.
+REQ_LINE_RE = re.compile(
+    r"\s*([A-Za-z0-9_.-]+)(?:\[[\w., -]+\])?\s*==\s*(v?[0-9]+\.[0-9]+(?:\.[0-9]+)?)", re.I
+)
+CMAKE_VER_RE = re.compile(
+    r"""(?i)\bset\s*\(\s*([A-Za-z0-9_+-]+?)_VERSION\s+["']?v?(\d+\.\d+(?:\.\d+)?)["']?\s*\)"""
+)
+
+
+def _same_ecosystem(item: dict) -> bool:
+    # Explicit foreign package types take precedence over a bare Python name.
+    purl = item.get("purl")
+    if not isinstance(purl, str) or not purl.startswith("pkg:"):
+        return True
+    if str(item.get("name", "")).lower() in {"requests", "setuptools", "pyyaml", "cryptography"}:
+        return purl.startswith("pkg:pypi/")
+    return not purl.startswith(("pkg:npm/", "pkg:maven/", "pkg:nuget/", "pkg:cargo/"))
 
 
 def _extract_components_from_json(path: Path, text: str) -> List[Tuple[str, str, str]]:
@@ -21,7 +36,7 @@ def _extract_components_from_json(path: Path, text: str) -> List[Tuple[str, str,
     components: List[Tuple[str, str, str]] = []
     try:
         data = json.loads(text)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return components
 
     if not isinstance(data, dict):
@@ -29,12 +44,12 @@ def _extract_components_from_json(path: Path, text: str) -> List[Tuple[str, str,
 
     # CycloneDX format: {"components": [{"name": "...", "version": "..."}]}
     for idx, comp in enumerate(data.get("components", []) if isinstance(data.get("components"), list) else []):
-        if isinstance(comp, dict) and comp.get("name") and comp.get("version"):
+        if isinstance(comp, dict) and _same_ecosystem(comp) and comp.get("name") and comp.get("version"):
             components.append((str(comp["name"]), str(comp["version"]), f"components[{idx}]"))
 
     # SPDX format: {"packages": [{"name": "...", "versionInfo": "..."}]}
     for idx, pkg in enumerate(data.get("packages", []) if isinstance(data.get("packages"), list) else []):
-        if isinstance(pkg, dict) and pkg.get("name") and pkg.get("versionInfo"):
+        if isinstance(pkg, dict) and _same_ecosystem(pkg) and pkg.get("name") and pkg.get("versionInfo"):
             components.append((str(pkg["name"]), str(pkg["versionInfo"]), f"packages[{idx}]"))
 
     # Mission software manifest: {"software": {"vxworks": "6.9", ...}} or {"dependencies": {...}}
@@ -43,7 +58,7 @@ def _extract_components_from_json(path: Path, text: str) -> List[Tuple[str, str,
         if isinstance(sec_obj, dict):
             for name, ver in sec_obj.items():
                 if isinstance(ver, str):
-                    components.append((str(name), ver.lstrip("^~>=<v "), f"{section}.{name}"))
+                    components.append((str(name), ver.strip(), f"{section}.{name}"))
 
     return components
 
@@ -54,7 +69,7 @@ def _extract_components_from_requirements(text: str) -> List[Tuple[str, str, str
         stripped = line.split("#", 1)[0].strip()
         if not stripped:
             continue
-        match = REQ_LINE_RE.match(stripped)
+        match = REQ_LINE_RE.fullmatch(stripped)
         if match:
             components.append((match.group(1), match.group(2), f"line {line_no}"))
     return components
@@ -73,6 +88,12 @@ def extract_components_from_file(file_path: Path) -> List[Tuple[str, str, str]]:
         text = file_path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return []
+    # Online lookups must not treat a range, URL or local path as a package version.
+    return [(name, version, loc) for name, version, loc in _components(file_path, text)
+            if re.fullmatch(r"v?[0-9]{1,9}\.[0-9]{1,9}(?:\.[0-9]{1,9})?", version, re.I)]
+
+
+def _components(file_path: Path, text: str) -> List[Tuple[str, str, str]]:
     name_low = file_path.name.lower()
     suffix = file_path.suffix.lower()
     if suffix == ".json":
@@ -104,21 +125,9 @@ def scan_supply_chain_file(file_path: Path) -> Tuple[List[Finding], int]:
     suffix = file_path.suffix.lower()
     size_bytes = len(text.encode("utf-8", errors="ignore"))
 
-    components: List[Tuple[str, str, str]] = []
-    if suffix == ".json":
-        components = _extract_components_from_json(file_path, text)
-    elif name_low.startswith("requirements") and suffix == ".txt":
-        components = _extract_components_from_requirements(text)
-    elif name_low == "cmakelists.txt" or suffix == ".cmake":
-        components = _extract_components_from_cmake(text)
-    elif suffix in (".yaml", ".yml"):
-        # Lightweight key: version parser for YAML manifests without external deps.
-        for line_no, line in enumerate(text.splitlines(), start=1):
-            m = re.match(r"^\s*([A-Za-z0-9_+-]+)\s*:\s*['\"]?v?(\d+\.\d+(?:\.\d+)?[a-z]?)['\"]?\s*$", line)
-            if m:
-                components.append((m.group(1), m.group(2), f"line {line_no}"))
-
-    for comp_name, ver, loc in components:
+    for comp_name, ver, loc in _components(file_path, text):
+        if name_low in {"package.json", "package-lock.json"} and loc.startswith(("dependencies.", "devDependencies.")):
+            continue
         for adv in match_advisories(comp_name, ver):
             findings.append(
                 Finding(
@@ -126,15 +135,16 @@ def scan_supply_chain_file(file_path: Path) -> Tuple[List[Finding], int]:
                     title=f"{adv.title} [{comp_name} {ver}]",
                     category=adv.category,
                     severity=adv.severity,
-                    confidence=Confidence.HIGH,
+                    confidence=Confidence.MEDIUM,
                     module=MODULE_NAME,
                     target=target,
                     location=loc,
                     description=adv.description,
-                    evidence=f"component={comp_name}, detected_version={ver}, affected_below={adv.affected_below}",
+                    evidence=f"component={comp_name}, declared_version={ver}, candidate range={adv.bounds}",
                     remediation=adv.remediation,
                     standard_ref=adv.standard_ref,
-                    metadata={"component": comp_name, "version": ver},
+                    metadata={"component": comp_name, "version": ver, "match": "declared-version",
+                              "ranges": adv.ranges, "reference": adv.reference},
                 )
             )
 

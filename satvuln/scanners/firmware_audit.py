@@ -81,7 +81,7 @@ VERSION_SIGNATURES = (
     ("vxworks", re.compile(rb"(?i)VxWorks[\s/_-]*v?(\d+\.\d+(?:\.\d+)?)")),
     ("freertos", re.compile(rb"(?i)FreeRTOS[\s/_-]*v?(\d+\.\d+(?:\.\d+)?)")),
     ("u-boot", re.compile(rb"(?i)U-Boot[\s/_-]*(\d{4}\.\d{2}(?:\.\d+)?)")),
-    ("openssl", re.compile(rb"(?i)OpenSSL[\s/_-]*(\d+\.\d+\.\d+[a-z]?)")),
+    ("openssl", re.compile(rb"(?i)OpenSSL[\s/_-]*(\d+\.\d+\.\d+[a-z]{0,2})")),
     ("busybox", re.compile(rb"(?i)BusyBox[\s/_-]*v?(\d+\.\d+\.\d+)")),
     ("rtems", re.compile(rb"(?i)RTEMS[\s/_-]*v?(\d+\.\d+(?:\.\d+)?)")),
     ("nasa-cfs", re.compile(rb"(?i)(?:cFS|core\s*Flight\s*System)[\s/_-]*v?(\d+\.\d+(?:\.\d+)?)")),
@@ -265,6 +265,8 @@ def scan_firmware_file(file_path: Path, max_bytes: int = 20 * 1024 * 1024) -> Tu
         match = regex.search(data)
         if not match:
             continue
+        if re.match(rb"[a-zA-Z0-9_.+-]", data[match.end():match.end() + 1]):
+            continue
         ver = match.group(1).decode("ascii", errors="ignore")
         for adv in match_advisories(comp, ver):
             findings.append(
@@ -273,12 +275,13 @@ def scan_firmware_file(file_path: Path, max_bytes: int = 20 * 1024 * 1024) -> Tu
                     title=f"{adv.title} ({comp} {ver})",
                     category=adv.category,
                     severity=adv.severity,
-                    confidence=Confidence.HIGH,
+                    confidence=Confidence.MEDIUM,
                     module=MODULE_NAME,
                     target=target,
                     location=f"offset=0x{match.start():x}",
                     description=adv.description,
-                    evidence=f"fingerprint={comp} version={ver} (affected < {adv.affected_below})",
+                    metadata={"match": "version-string", "ranges": adv.ranges, "reference": adv.reference},
+                    evidence=f"fingerprint={comp} version={ver} (candidate range={adv.bounds})",
                     remediation=adv.remediation,
                     standard_ref=adv.standard_ref,
                 )

@@ -3,7 +3,7 @@ const Review = (() => {
   const levels = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
   const stages = ['Open', 'Reviewing', 'Mitigated', 'Accepted', 'False positive'];
   const labels = {
-    ground_segment:'Ground station', protocol_audit:'Protocols', pcap_audit:'Packet capture',
+    fsw_sast:'Source review', ground_segment:'Ground station', protocol_audit:'Protocols', pcap_audit:'Packet capture',
     supply_chain:'Supply chain', firmware_audit:'Firmware', rf_config_audit:'RF & orbit',
     protocol:'Protocols', pcap:'Packet capture', firmware:'Firmware', rf:'RF & orbit', ground:'Ground station'
   };
@@ -82,7 +82,7 @@ const Review = (() => {
         !['MINIMAL','LOW','MODERATE','HIGH','CRITICAL','UNASSESSED'].includes(s.risk_rating) ||
         s.total_findings!==r.findings.length ||
         (m.min_severity!==undefined && !levels.includes(m.min_severity)) ||
-        ['files_seen','files_skipped','files_partial'].some(k=>m[k]!==undefined && !nat(m[k])) ||
+        ['files_seen','files_skipped','files_partial','captures_unassessed'].some(k=>m[k]!==undefined && !nat(m[k])) ||
         ['synthetic','live_cve_enabled'].some(k=>m[k]!==undefined && typeof m[k]!=='boolean')) fail();
     if (m.notes===null || m.integrations_executed===null) fail();
     const seen = new Set();
@@ -123,6 +123,7 @@ const Review = (() => {
       '', '## Scope','',m.files_inspected+' files inspected across '+m.modules_executed.length+' modules.',
       'Minimum severity '+(m.min_severity || 'unknown')+'.',
       'Skipped files '+(m.files_skipped??'unknown')+'. Partial files '+(m.files_partial??'unknown')+'.','',
+      ...(m.captures_unassessed?['Unassessed captures '+m.captures_unassessed+'.','']:[]),
       '## Findings','',f.length+' findings. '+(m.files_inspected ? 'Risk estimate '+s.risk_score+'/100 ('+s.risk_rating+').' : 'Local coverage unverified.'),'',
       ...levels.map(l=>'- '+l+' · '+count[l]),'','## Review progress','',
       ...stages.map(stage=>'- '+stage+' · '+f.filter((_,i)=>(run.reviews.get(i)?.stage||'Open')===stage).length),

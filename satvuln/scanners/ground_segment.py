@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterable, List, Tuple
 
 from satvuln.knowledge_base import RISKY_SDR_SERVICES
 from satvuln.models import Confidence, Finding, Severity, redact_sensitive
@@ -47,10 +47,48 @@ def _flatten_dict(obj: Any, prefix: str = "") -> List[Tuple[str, Any]]:
     return items
 
 
-def _is_truthy(val: Any) -> bool:
-    if isinstance(val, bool):
-        return val
-    return str(val).strip().lower() in {"true", "1", "yes", "on", "enabled"}
+# Deliberately limited to simple block YAML. Never resolve tags, anchors or aliases.
+_YAML_PAIR = re.compile(
+    r"""(?P<quote>['"]?)(?P<key>[\w.-]+)(?P=quote)\s*:(?:\s+|$)(?P<value>.*)"""
+)
+_BLOCK_START = re.compile(r"[|>][0-9+-]*$")
+
+
+def _yaml_pairs(text: str):
+    """Read indented keys and list entries, excluding comments and literal text."""
+    stack = []
+    literal_indent = None
+    for number, line in enumerate(text.splitlines(), 1):
+        item = line.lstrip()
+        if not item or item.startswith("#"):
+            continue
+        indent = len(line) - len(item)
+        if literal_indent is not None:
+            if indent > literal_indent:
+                continue
+            literal_indent = None
+        if item in ("---", "..."):
+            stack.clear()
+            continue
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        if item.startswith("- "):
+            stack.append((indent, f"item_{number}"))
+            item = item[1:].lstrip()
+            indent = len(line) - len(item)
+        match = _YAML_PAIR.fullmatch(item)
+        if not match or len(stack) > 64:
+            continue
+        name = match["key"]
+        value = re.split(r"(?:^|\s)#", match["value"], maxsplit=1)[0].strip()
+        if not value:
+            stack.append((indent, name))
+        elif _BLOCK_START.fullmatch(value):
+            literal_indent = indent
+        else:
+            if value[0] in "'\"" and value[-1] == value[0]:
+                value = value[1:-1]
+            yield ".".join([k for _, k in stack] + [name]), value
 
 
 def _is_falsy(val: Any) -> bool:
@@ -70,14 +108,17 @@ def scan_ground_config(file_path: Path) -> Tuple[List[Finding], int]:
     target = str(file_path)
     size_bytes = len(text.encode("utf-8", errors="ignore"))
 
-    # Structured check for JSON files.
-    if file_path.suffix.lower() == ".json":
+    # Scalar policy switches share one rule set across JSON and block YAML.
+    suffix = file_path.suffix.lower()
+    if suffix == ".json" or (suffix in {".yaml", ".yml"} and text.lstrip().startswith(("{", "["))):
         try:
             data = json.loads(text)
             if isinstance(data, (dict, list)):
                 findings.extend(_audit_kv_pairs(_flatten_dict(data), target))
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             pass
+    elif suffix in {".yaml", ".yml"}:
+        findings.extend(_audit_kv_pairs(_yaml_pairs(text), target))
 
     # Line-by-line checks for YAML/INI/ENV/TOML/XML/conf and JSON fallback.
     lines = text.splitlines()
@@ -225,34 +266,38 @@ def scan_ground_config(file_path: Path) -> Tuple[List[Finding], int]:
     return findings, size_bytes
 
 
-def _audit_kv_pairs(pairs: List[Tuple[str, Any]], target: str) -> List[Finding]:
-    """Check flattened structured JSON keys for security posture gaps."""
+def _audit_kv_pairs(pairs: Iterable[Tuple[str, Any]], target: str) -> List[Finding]:
+    """Match the specific switch, without inheriting flags from unrelated parent keys."""
     findings: List[Finding] = []
     for key, val in pairs:
-        low_k = key.lower()
+        parts = key.lower().replace("-", "_").split(".")
+        low_k = parts[-1]
+        if len(parts) > 1 and parts[-2] in {"tls", "ssl", "mtls", "auth", "mfa", "audit"}:
+            if low_k in {"enabled", "verify", "required", "logging_enabled"}:
+                low_k = parts[-2] + "_" + low_k
 
-        if any(tok in low_k for tok in ("tls", "ssl", "mtls", "https_only")) and not any(
-            skip in low_k for skip in ("verify_skip", "disable", "insecure")
-        ):
-            if _is_falsy(val):
-                findings.append(
-                    Finding(
-                        id="SAT-GND-TLS-DISABLED",
-                        title=f"Transport Security Disabled ({key})",
-                        category="Cryptographic Failures",
-                        severity=Severity.HIGH,
-                        confidence=Confidence.HIGH,
-                        module=MODULE_NAME,
-                        target=target,
-                        location=f"key={key}",
-                        description=f"Structured config flag `{key}` is disabled (`{val}`), exposing ground-link traffic.",
-                        evidence=f"{key}={val}",
-                        remediation="Enable TLS 1.2/1.3 (prefer mutual TLS / mTLS for mission-control interfaces).",
-                        standard_ref="NIST SP 800-53 SC-8 / SC-13",
-                    )
+        if val is None or not _is_falsy(val):
+            continue
+        if low_k in {"tls", "ssl", "mtls", "https_only", "tls_enabled", "ssl_enabled",
+                     "mtls_enabled", "use_tls", "use_ssl", "enable_tls", "enable_ssl"}:
+            findings.append(
+                Finding(
+                    id="SAT-GND-TLS-DISABLED",
+                    title=f"Transport policy switch disabled ({key})",
+                    category="Cryptographic Failures",
+                    severity=Severity.HIGH,
+                    confidence=Confidence.HIGH,
+                    module=MODULE_NAME,
+                    target=target,
+                    location=f"key={key}",
+                    description=f"Structured config flag `{key}` is disabled (`{val}`). Confirm transport policy and any upstream termination.",
+                    evidence=f"{key}={val}",
+                    remediation="Enable TLS 1.2/1.3 (prefer mutual TLS / mTLS for mission-control interfaces).",
+                    standard_ref="NIST SP 800-53 SC-8 / SC-13",
                 )
+            )
 
-        if any(tok in low_k for tok in ("verify_ssl", "verify_tls", "tls_verify", "cert_verify")) and _is_falsy(val):
+        if low_k in {"verify_ssl", "verify_tls", "tls_verify", "ssl_verify", "cert_verify", "mtls_verify", "verify_certificate"}:
             findings.append(
                 Finding(
                     id="SAT-GND-CERT-VERIFY-OFF",
@@ -270,7 +315,7 @@ def _audit_kv_pairs(pairs: List[Tuple[str, Any]], target: str) -> List[Finding]:
                 )
             )
 
-        if any(tok in low_k for tok in ("auth_required", "authentication", "require_auth", "rbac_enabled")) and _is_falsy(val):
+        if low_k in {"auth_required", "authentication", "authentication_enabled", "auth_enabled", "require_auth", "rbac_enabled"}:
             findings.append(
                 Finding(
                     id="SAT-GND-AUTH-DISABLED",
@@ -291,7 +336,7 @@ def _audit_kv_pairs(pairs: List[Tuple[str, Any]], target: str) -> List[Finding]:
                 )
             )
 
-        if any(tok in low_k for tok in ("audit_log", "logging_enabled", "command_logging")) and _is_falsy(val):
+        if low_k in {"audit_log", "audit_logging_enabled", "audit_log_enabled", "logging_enabled", "command_logging"}:
             findings.append(
                 Finding(
                     id="SAT-GND-AUDIT-LOG-OFF",
@@ -309,7 +354,7 @@ def _audit_kv_pairs(pairs: List[Tuple[str, Any]], target: str) -> List[Finding]:
                 )
             )
 
-        if any(tok in low_k for tok in ("mfa_enabled", "two_factor", "require_mfa")) and _is_falsy(val):
+        if low_k in {"mfa_enabled", "two_factor", "two_factor_enabled", "require_mfa"}:
             findings.append(
                 Finding(
                     id="SAT-GND-MFA-DISABLED",

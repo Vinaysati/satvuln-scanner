@@ -21,7 +21,8 @@ def render_markdown_report(result: ScanResult) -> str:
         f"- **Scanner Version:** `{meta.scanner_version}`",
         f"- **Modules Executed:** `{', '.join(meta.modules_executed)}`",
         f"- **Files Inspected:** `{meta.files_inspected}` ({meta.bytes_inspected:,} bytes, {meta.duration_ms:.1f} ms)",
-        f"- **Risk Score:** **{result.risk_score}/100 ({result.risk_rating})**",
+        ("- **Risk Score:** UNASSESSED" if result.risk_rating == "UNASSESSED" else
+         f"- **Risk Score:** **{result.risk_score}/100 ({result.risk_rating})**"),
         f"- **Minimum severity:** {meta.min_severity}",
         f"- **Skipped / partial files:** {meta.files_skipped} / {meta.files_partial}",
         f"- **Synthetic exercise:** {'Yes' if meta.synthetic else 'No'}",
@@ -43,6 +44,8 @@ def render_markdown_report(result: ScanResult) -> str:
             lines.append(f"| {cat} | {count} |")
         lines.append("")
 
+    if meta.captures_unassessed:
+        lines.extend([f"**Coverage warning** — {meta.captures_unassessed} captures could not be assessed.", ""])
     lines.append("## Detailed Findings")
     lines.append("")
 

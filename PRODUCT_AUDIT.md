@@ -1,8 +1,8 @@
-# SatVulnScan Pro 3.1 beta · Product audit
+# SatVulnScan Pro 3.1 beta 2 · Product audit
 
 **Decision | Local pilot with synthetic or approved test data. Hold general availability.**
 
-Reviewed 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db464177fecf4c4b8d98dd137bc`. The review covers product behavior, source code, report handling, the local web service and distribution. This is a code and workflow review. It does not establish detection accuracy, standards compliance or resistance to hostile workloads.
+Initial review on 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db464177fecf4c4b8d98dd137bc`. The review covers product behavior, source code, report handling, the local web service and distribution. This is a code and workflow review. It does not establish detection accuracy, standards compliance or resistance to hostile workloads.
 
 ## What changed
 
@@ -17,23 +17,49 @@ Reviewed 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db4
 | Medium | Web assets and example inputs were tied to the source checkout. | Wheel package data, a packaged fixture generator and a ZIP application make the dashboard available outside the repository. |
 | Medium | Location-only comparisons can count shifted rows twice. | Match by source, module, rule, relative path and location. For unmatched numbered lines, pair only unique candidates with identical title and evidence in the same file and rule. Ambiguous rows stay separate. |
 
-## Evidence from the lab
+## Beta 2 validation
 
-The application generates the first eight-file exercise in a temporary directory. For the second run it changes the synthetic ground station settings, including TLS, authentication, audit logging, CORS and the default password field. Both runs use the same six local modules. The application reads no customer directory to build this exercise.
+The beta 2 changes build on [25b2611](https://github.com/Vinaysati/satvuln-scanner/commit/25b2611ba70b2de667e015df0c2985019c734254). The test data consists of generated samples, package names and version strings. No spacecraft, operational ground station, radio hardware or online intelligence service was used for these checks.
+
+| Previous observation | Regression check | Expected result |
+| --- | --- | --- |
+| YAML missed two JSON alerts | Same disabled TLS and authentication switches in both formats | Both switches reported |
+| Certificate verification conflated with transport | TLS enabled and verification disabled | One certificate verification alert |
+| Wrong package for CVE-2024-35195 | Separate pins for Requests 2.31.0, Requests 2.32.0 and urllib3 2.0.5 | Only Requests 2.31.0 matches this advisory |
+| Missing secondary header treated as proof of a security gap | Read the same type of observation in packet and network fixtures | Informational in both modules, link protection unknown |
+| Invalid capture assigned minimal risk | Text, truncated blocks, unsupported link type, missing interface and mixed valid/invalid scope | Unassessed input, visible warning and a non-passing coverage gate |
+
+The [regression tests](tests/test_accuracy.py) also check branch-specific OpenSSL and Python release boundaries, multiple input formats and RF data quality. The [review tests](tests/review.test.js) cover the dashboard, reference compatibility, advisories and summaries.
+
+### Interpretation limits
+
+- The dependency-free YAML reader supports scalar switches in indented block mappings and sequence items. It does not resolve anchors, tags, aliases or general flow syntax. Review complex configuration with its native parser.
+- The offline catalog is a curated subset. It accepts explicit versions and supports legacy OpenSSL letter patches. Pre-releases, vendor suffixes, unpinned dependencies and conditional requirements need separate review. Advisory matches are version candidates. Confirm patch status and applicability with the vendor.
+- The packet reader considers supported network payloads or AX.25 records. Classic PCAP and single-section PCAPNG have a 5,000-frame limit. PCAPNG support requires enhanced packet blocks and one link type. Unsupported captures count toward skipped files. A successful parse does not mean every frame or protocol was analyzed.
+- The RF trend compares the 35th percentile of bin power in each complete FFT window. It compares the median of the later windows with the earlier median. A change must reach the larger of 6 dB and four scaled median absolute deviations of the earlier group. At least 75% of the later windows must cross the threshold in the same direction. Six complete windows are required. The reference comparison separately reports the difference in median spectrum levels. Receiver calibration, gain and recording conditions can change both measures.
+- A repeatable RF test uses 20 random seeds with four cases each. These are steady noise, a single burst, a sustained increase and a sustained decrease. Each contains eight 256-sample windows. The sustained cases change amplitude by a factor of four. These controls are not a field performance estimate. Neither RF measurements nor the packet observations identify an attacker or establish the security of an orbiting spacecraft.
+
+### Evidence from the lab
+
+The application generates the first eight-file exercise in a temporary directory. For the second run it changes the synthetic ground station settings, including TLS, authentication, audit logging, CORS and the default password field. Both runs use the same seven-module selection. The eight files produce observations from six modules. The application reads no customer directory to build this exercise.
 
 | Measure | Original | Revised |
 | --- | ---: | ---: |
-| Findings | 43 | 31 |
-| Critical | 9 | 7 |
-| High | 20 | 13 |
+| Observations | 45 | 34 |
+| Critical | 6 | 4 |
+| High | 20 | 14 |
 | Medium | 11 | 8 |
 | Low | 2 | 2 |
-| Informational | 1 | 1 |
-| Risk estimate | 100 | 99 |
+| Informational | 6 | 6 |
+| Risk estimate | 99 | 98 |
 
-The review identifies 31 recurring observations, two of which moved by one line, and 12 observations absent from the second run. No new observations appear. A missing observation requires manual verification. These counts describe a deliberately constructed exercise. They cannot establish precision or recall.
+The review identifies 34 recurring observations, two of which moved by one line, and 11 observations absent from the second run. No new observations appear. A missing observation requires manual verification. These counts describe a deliberately constructed exercise. They cannot establish precision or recall.
 
-## Verification record
+### Reproduce the checks
+
+Use the commands in the [README](README.md#tests-and-distribution). The Python suite includes a loopback integration test. A restricted environment may skip this test. Inspect the [Linux CI logs](https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml) for the exact revision. The [Chrome check](https://github.com/Vinaysati/satvuln-scanner/actions/workflows/screenshots.yml) covers the served dashboard, comparison, saved review, RF reference and mobile width.
+
+## Previous beta verification record
 
 - Python 3.11, 3.14 and 3.15 each ran 23 tests. 22 passed and the loopback integration test skipped because the execution environment denied socket binding. The same HTTP handler was tested in memory, including sessions, scope, concurrent work, two independent exports, eviction and RF demo input.
 - Twelve Node tests passed for comparison, malformed imports, review round trips, private summaries and UI templates using inert stubs. The local environment blocked direct browser verification of the portable file.
@@ -59,6 +85,11 @@ Lead a pilot with one measurable workflow. Give two reviewers the same two missi
 Existing products already support reimport and location-aware matching. Do not claim market exclusivity from those features. The proposed pilot focuses on offline mission evidence, comparison and handover in a single workspace.
 
 ## Reference material
+
+- [CCSDS Space Packet Protocol, section 4.1.4.2.1.2](https://ccsds.org/Pubs/133x0b2e2.pdf#page=36) and [Space Data Link Security, section 2.1](https://ccsds.org/Pubs/355x0b2.pdf#page=14)
+- [Requests session verification advisory](https://github.com/advisories/GHSA-9wx4-h78v-vm56) and [Requests proxy header advisory](https://github.com/advisories/GHSA-j8r2-6x86-q33q)
+- [OpenSSL advisory catalog](https://openssl-library.org/news/vulnerabilities/index.html) and [Python branch fixes](https://www.csa.gov.sg/alerts-and-advisories/alerts/al-2023-106/)
+
 
 - [OWASP cross-site request forgery prevention guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
 - [FIRST CVSS v3.1 specification and vector requirements](https://www.first.org/cvss/v3.1/specification-document)

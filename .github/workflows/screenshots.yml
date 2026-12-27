@@ -1,6 +1,10 @@
 name: Mission Control screenshots
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/capture_ui.py
 
 permissions:
   contents: read
@@ -28,3 +32,13 @@ jobs:
           name: mission-control-screenshots
           path: docs/screenshots/*.png
           if-no-files-found: error
+      - name: Export public beta 2 demo PNGs for README review
+        run: |
+          for view in overview findings review history rf-lab; do
+            file="docs/screenshots/$view.png"
+            if test -f "$file"; then
+              echo "::group::$view (public demo PNG)"
+              base64 -w 3600 "$file" | sed "s#^#public-demo-$view #"
+              echo "::endgroup::"
+            fi
+          done

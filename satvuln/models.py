@@ -101,6 +101,7 @@ class ScanMetadata:
     files_seen: int = 0
     files_skipped: int = 0
     files_partial: int = 0
+    captures_unassessed: int = 0
     synthetic: bool = False
 
 

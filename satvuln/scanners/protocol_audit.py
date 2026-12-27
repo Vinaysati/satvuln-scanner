@@ -29,7 +29,26 @@ CLEARTEXT_INDICATORS = (
     b"RESET_OBC",
 )
 
-SDLS_MARKERS = (b"SDLS", b"SPI=", b"AES-GCM", b"HMAC", b"GMAC", b"AEAD")
+def secondary_header_observation(target: str, module: str, location: str, total: int, absent: int) -> Finding:
+    """A Space Packet header describes packet structure, not transfer-frame security."""
+    return Finding(
+        id="SAT-PROTO-CCSDS-TC-NO-SECHDR",
+        title="Optional secondary header absent in command packets",
+        category="Packet format",
+        severity=Severity.INFO,
+        confidence=Confidence.HIGH,
+        module=module,
+        target=target,
+        location=location,
+        description=(
+            "The secondary header is optional when user data is present. Space Data Link Security "
+            "(SDLS) applies to transfer frames. Link protection cannot be determined from this flag."
+        ),
+        evidence=f"tc_total={total}, tc_missing_sechdr={absent}, link_protection=unknown",
+        remediation="Check the mission packet definition. Review link protection separately with the mission owner.",
+        standard_ref="CCSDS 133.0-B-2 §4.1.4.2.1.2 / CCSDS 355.0-B-2 §2.1",
+        metadata={"link_protection": "unknown"},
+    )
 
 
 def _parse_ccsds_packets(data: bytes, max_packets: int = 2000) -> List[Dict[str, int]]:
@@ -178,7 +197,6 @@ def scan_protocol_file(file_path: Path) -> Tuple[List[Finding], int]:
         tc_packets = [p for p in packets if p["type"] == 1]
         tm_packets = [p for p in packets if p["type"] == 0]
         tc_no_sechdr = [p for p in tc_packets if p["sec_hdr"] == 0]
-        has_sdls_marker = any(marker in data.upper() for marker in SDLS_MARKERS)
 
         # Check sequence counter reuse (replay/static counter anomaly) per APID + type.
         seq_tracker: Dict[Tuple[int, int], Counter[int]] = {}
@@ -211,86 +229,30 @@ def scan_protocol_file(file_path: Path) -> Tuple[List[Finding], int]:
                     cleartext_tm += 1
 
         if tc_no_sechdr:
-            findings.append(
-                Finding(
-                    id="SAT-PROTO-CCSDS-TC-NO-SECHDR",
-                    title="CCSDS Telecommand Packets Missing Secondary Header / SDLS Context",
-                    category="Insecure Protocol Design",
-                    severity=Severity.CRITICAL,
-                    confidence=Confidence.HIGH,
-                    module=MODULE_NAME,
-                    target=target,
-                    location=f"offset=0x{tc_no_sechdr[0]['offset']:x}",
-                    description=(
-                        f"Found {len(tc_no_sechdr)} of {len(tc_packets)} CCSDS Telecommand (TC) packet(s) "
-                        "with Secondary Header flag set to 0. Without a security/secondary header (such as "
-                        "CCSDS 355.0-B-2 SDLS SPI & anti-replay sequence fields), commands risk spoofing, "
-                        "tampering, or replay."
-                    ),
-                    evidence=(
-                        f"tc_total={len(tc_packets)}, tc_missing_sechdr={len(tc_no_sechdr)}, "
-                        f"apids={sorted({p['apid'] for p in tc_no_sechdr})}"
-                    ),
-                    remediation=(
-                        "Implement CCSDS 355.0-B-2 Space Data Link Security (SDLS) with authenticated encryption "
-                        "(e.g., AES-GCM) and strict anti-replay sequence-number validation on all TC frames."
-                    ),
-                    standard_ref="CCSDS 133.0-B-2 / CCSDS 355.0-B-2",
-                )
-            )
+            findings.append(secondary_header_observation(
+                target, MODULE_NAME, f"offset=0x{tc_no_sechdr[0]['offset']:x}", len(tc_packets), len(tc_no_sechdr)
+            ))
 
-        if cleartext_tc > 0 and not has_sdls_marker:
-            unique_kw = sorted(set(matched_keywords))[:6]
-            findings.append(
-                Finding(
-                    id="SAT-PROTO-CCSDS-TC-CLEARTEXT",
-                    title="Unencrypted / Cleartext CCSDS Telecommand Payloads Detected",
-                    category="Cryptographic Failures",
-                    severity=Severity.CRITICAL,
-                    confidence=Confidence.HIGH if unique_kw else Confidence.MEDIUM,
-                    module=MODULE_NAME,
-                    target=target,
-                    location=f"packets={len(packets)}",
-                    description=(
-                        f"{cleartext_tc} CCSDS Telecommand payload(s) exhibit high printable ASCII ratios "
-                        "without SDLS cryptographic framing indicators. Plaintext uplinks allow eavesdropping "
-                        "and trivial command analysis."
-                    ),
-                    evidence=(
-                        f"cleartext_tc={cleartext_tc}, matched_tokens={unique_kw or ['high_ascii_payload']}"
-                    ),
-                    remediation=(
-                        "Encrypt all spacecraft telecommand payloads using authenticated encryption (SDLS AES-GCM) "
-                        "and manage keys via rotated spacecraft Security Associations (SAs)."
-                    ),
-                    standard_ref="CCSDS 355.0-B-2 / NIST SP 800-53 SC-8",
-                )
-            )
-
-        if cleartext_tm > 0:
-            findings.append(
-                Finding(
-                    id="SAT-PROTO-CCSDS-TM-CLEARTEXT",
-                    title="Cleartext CCSDS Telemetry Payloads Detected",
-                    category="Data Exposure",
-                    severity=Severity.MEDIUM,
+        for label, count, name in (("TC", cleartext_tc, "command"), ("TM", cleartext_tm, "telemetry")):
+            if count:
+                findings.append(Finding(
+                    id=f"SAT-PROTO-CCSDS-{label}-CLEARTEXT",
+                    title=f"Readable bytes in captured {name} packets",
+                    category="Packet format",
+                    severity=Severity.INFO,
                     confidence=Confidence.MEDIUM,
                     module=MODULE_NAME,
                     target=target,
                     location=f"packets={len(packets)}",
                     description=(
-                        f"{cleartext_tm} of {len(tm_packets)} CCSDS Telemetry (TM) packet(s) contain "
-                        "readable cleartext data. Sensitive mission status, orbit state, or operational details "
-                        "should be protected according to mission classification."
+                        "Printable data may be expected at the capture point, including before link "
+                        "protection or after authorized decoding. Over-the-air confidentiality is unknown."
                     ),
-                    evidence=f"cleartext_tm={cleartext_tm}, tm_total={len(tm_packets)}",
-                    remediation=(
-                        "Apply SDLS encryption or link-layer TRANSEC for sensitive telemetry APIDs and verify "
-                        "only intentionally public beacon data is transmitted unencrypted."
-                    ),
-                    standard_ref="CCSDS 355.0-B-2 / NIST SP 800-53 SC-8",
-                )
-            )
+                    evidence=f"printable_{label.lower()}={count}, link_protection=unknown",
+                    remediation="Confirm capture location, data classification and expected packet format.",
+                    standard_ref="CCSDS 133.0-B-2 / CCSDS 355.0-B-2 §2.1",
+                    metadata={"link_protection": "unknown"},
+                ))
 
         if reused_apids:
             sample_type, sample_apid, dups = reused_apids[0]
@@ -298,23 +260,22 @@ def scan_protocol_file(file_path: Path) -> Tuple[List[Finding], int]:
             findings.append(
                 Finding(
                     id="SAT-PROTO-CCSDS-SEQ-REUSE",
-                    title="Repeated CCSDS Packet Sequence Count (Replay / Counter Hygiene Risk)",
+                    title="Repeated sequence count in the capture",
                     category="Authentication & Access Control",
-                    severity=Severity.HIGH if sample_type == 1 else Severity.MEDIUM,
+                    severity=Severity.INFO,
                     confidence=Confidence.HIGH,
                     module=MODULE_NAME,
                     target=target,
                     location=f"apid={sample_apid} ({label})",
                     description=(
                         "Detected duplicate 14-bit CCSDS sequence counts within the same APID and packet type. "
-                        "Static or repeated Telecommand sequence numbers weaken replay protection."
+                        "Duplicates or resets are possible. This observation does not establish a replay."
                     ),
                     evidence=f"repeated_apid_groups={len(reused_apids)}, sample={label}:APID={sample_apid}, dup_seqs={dict(list(dups.items())[:5])}",
                     remediation=(
-                        "Maintain monotonically increasing sequence counters persisted safely across resets, "
-                        "paired with SDLS anti-replay sequence windows."
+                        "Review capture duplication, packet definitions and reset history."
                     ),
-                    standard_ref="CCSDS 133.0-B-2 / CWE-294",
+                    standard_ref="CCSDS 133.0-B-2",
                 )
             )
 

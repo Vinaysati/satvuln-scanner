@@ -1,4 +1,4 @@
-"""Command-line interface for SatVulnScan v2.0."""
+"""Command-line interface for SatVulnScan."""
 
 from __future__ import annotations
 
@@ -114,6 +114,9 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
     if args.sarif_out:
         print(f"[+] SARIF 2.1.0 saved to  : {write_sarif_report(result, Path(args.sarif_out))}")
 
+    if args.fail_on and result.metadata.captures_unassessed:
+        print("Incomplete capture coverage. CI gate cannot pass.", file=sys.stderr)
+        return 1
     if args.fail_on and result.risk_rating == "UNASSESSED":
         print("No content inspected. CI gate cannot pass.", file=sys.stderr)
         return 1
@@ -141,7 +144,7 @@ def _handle_advisories(args: argparse.Namespace) -> int:
     for adv in matches:
         aliases = ", ".join(adv.component_aliases)
         print(f"[{adv.severity.value:<8}] {adv.id} | {adv.title}")
-        print(f"           Components: {aliases} (affected < {adv.affected_below}) | Ref: {adv.standard_ref}")
+        print(f"           Components: {aliases} · Candidate ranges {adv.bounds} | Ref: {adv.standard_ref}")
     return 0
 
 
@@ -229,6 +232,12 @@ def _handle_rf_capture(args: argparse.Namespace) -> int:
     print(f"Detected Peaks : {len(res['peaks'])}")
     for p in res["peaks"][:8]:
         print(f"  - {p['freq_mhz']:10.4f} MHz | {p['power_dbfs']:6.2f} dBFS | SNR {p['snr_db']:5.2f} dB | BW~ {p['est_bw_khz']} kHz")
+    change = res["floor_change"]
+    print(f"Floor change   : {change['status']} across {change['windows']} windows")
+    if change["delta_db"] is not None:
+        print(f"  Delta {change['delta_db']:+.2f} dB | Threshold {change['threshold_db']:.2f} dB")
+    for item in res["anomalies"]:
+        print(f"  {item['title']} · {item['detail']}")
     if res["saved_iq_path"]:
         print(f"[+] Saved IQ   : {res['saved_iq_path']}")
     return 0
@@ -237,7 +246,7 @@ def _handle_rf_capture(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="satvuln",
-        description="SatVulnScan v2.0 — Aerospace & Government-Ready Defensive Satellite Security Platform",
+        description="SatVulnScan — Local satellite security assessment and review",
     )
     parser.add_argument("--version", action="version", version=f"SatVulnScan {__version__}")
 

@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml"><img alt="SatVulnScan CI" src="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml/badge.svg?branch=main"></a>
   <a href="pyproject.toml"><img alt="Python 3.9 or newer" src="https://img.shields.io/badge/Python-3.9%2B-3979ad?logo=python&amp;logoColor=white"></a>
-  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta" src="https://img.shields.io/badge/Version-3.1_beta-42c9b1"></a>
+  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta 2" src="https://img.shields.io/badge/Version-3.1_beta_2-42c9b1"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-64748b"></a>
 </p>
 <p align="center">
@@ -21,7 +21,7 @@
 
 SatVulnScan brings firmware, ground station settings, telemetry, packet captures, RF configuration and software inventories into one local dashboard. Open a finding to inspect its evidence, assign an owner and compare the result with the next assessment.
 
-[![Mission Control dashboard showing 43 synthetic findings across six modules](docs/screenshots/overview.png)](docs/screenshots/overview.png)
+[![Mission Control dashboard with the synthetic lab exercise](docs/screenshots/overview.png)](docs/screenshots/overview.png)
 
 ## Quick start
 
@@ -33,17 +33,33 @@ cd satvuln-scanner
 python3 -m satvuln gui
 ```
 
-The browser opens at [127.0.0.1:8765](http://127.0.0.1:8765) with two synthetic assessments. Open **History** to see which 12 findings disappeared when the lab's ground station settings changed. The demo works without a radio receiver or a connection to a satellite.
+The browser opens at [127.0.0.1:8765](http://127.0.0.1:8765) with two synthetic assessments. Open **History** to see which 11 observations disappeared when the lab's ground station settings changed. The demo works without a radio receiver or a connection to a satellite.
 
 ## Screenshots
 
-These screenshots show the bundled synthetic lab in Chrome. Select any image to open it at full size.
+These screenshots show the previous beta’s synthetic lab in Chrome. The new rules change the counts. Select any image to open it at full size.
 
 | Filter findings | Review evidence |
 | --- | --- |
-| [![Nine critical lab findings filtered by severity](docs/screenshots/findings.png)](docs/screenshots/findings.png) | [![Finding details with evidence, remediation, owner and review notes](docs/screenshots/review.png)](docs/screenshots/review.png) |
+| [![Synthetic findings filtered by critical severity](docs/screenshots/findings.png)](docs/screenshots/findings.png) | [![Finding details with evidence, remediation, owner and review notes](docs/screenshots/review.png)](docs/screenshots/review.png) |
 | **Compare assessments** | **Explore the RF lab** |
-| [![Comparison showing 31 recurring findings and 12 absent from the second run](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Synthetic receiver spectrum, waterfall and carrier peaks](docs/screenshots/rf-lab.png)](docs/screenshots/rf-lab.png) |
+| [![Comparison showing recurring observations and changes after a configuration update](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Synthetic receiver spectrum, waterfall and carrier peaks](docs/screenshots/rf-lab.png)](docs/screenshots/rf-lab.png) |
+
+## What changed in 3.1 beta 2
+
+The synthetic lab reports **45 observations**, including **6 critical** and **6 informational**. After the ground station settings change, **34 observations** remain. A rule may appear in several files. These counts describe the included exercise.
+
+| Area | How to interpret the result |
+| --- | --- |
+| Ground settings | JSON and simple block YAML share checks for TLS, certificate verification, authentication, MFA and audit logging. Disabling certificate checks alone produces one verification alert. |
+| Dependencies | Bundled version matches include candidate ranges. Verify the package, build and vendor backports. Open-ended requirements and exclusions do not establish an installed version. |
+| Space packets | The optional secondary header and readable bytes describe the packet at the capture point. Link protection stays unknown. |
+| Packet captures | Invalid or unsupported captures with no assessed payload show **UNASSESSED** in isolation. In mixed scans, check the coverage warning. A threshold gate returns 1 on incomplete capture coverage. |
+| RF lab | A sustained change compares early and late windows in a snapshot. The detector reports insufficient data and measurements at the noise floor separately. |
+
+In the Python app, open **RF lab**, choose **Synthetic demo** or **IQ file**, and select **Capture**. Choose **Set as reference**, then capture another snapshot with matching settings. The reference stays in this tab. Check sample format, source, gain, sample rate, center frequency, oscillator and FFT size before comparing. A change in power cannot establish a security incident.
+
+See the [validation record](PRODUCT_AUDIT.md#beta-2-validation) for coverage, reference sources and limits.
 
 ## First review
 
@@ -81,9 +97,9 @@ Use `--port 0` to choose an available local port or `--no-open` to print the URL
 
 - The GUI is for one operator on a trusted machine. Use regular files in a stable local directory. Do not expose the server through a network tunnel or use it as a multi-tenant service.
 - The GUI accepts up to 5,000 entries, 64 MiB per file and 256 MiB per assessment. Results are limited to 10,000 findings and 12 MiB for a new scan. Imports are limited to 32 MiB. The server retains ten scan results in memory. The tab holds the two lab runs plus ten other reports.
-- Local modules cover protocol samples, packet captures, firmware, ground settings, RF configuration and supply-chain manifests. Files inspected counts content read by a module. It does not prove successful parsing or complete coverage. Firmware reads are limited to a prefix.
+- Local modules cover protocol samples, packet captures, firmware, ground settings, RF configuration, supply-chain manifests and source review. Files inspected counts content read by a module. It does not prove successful parsing or complete coverage. Firmware reads are limited to a prefix.
 - Use the risk score to prioritize review. Estimated severity values and taxonomy mappings require independent validation. Review the scope before interpreting missing findings. CI gates return 2 on a finding at the configured threshold and 1 for invalid thresholds or an unassessed local scope.
-- Third-party adapters and online lookups are optional. Installed tools run with local permissions and may access the network. OSV receives package information when enabled. A manual NVD lookup sends the entered term. Hardware discovery is explicit.
+- Third-party adapters and online lookups are optional. Installed tools run with local permissions and may access the network. When enabled, online lookups can send package information to OSV and CVE IDs to FIRST, and download the CISA KEV catalog. A manual NVD lookup sends the entered term. Hardware discovery is explicit.
 - The GUI accepts only a local rtl_tcp receiver. USB capture writes samples under the workspace captures directory. Sweeps stop on navigation or when the tab is hidden, with a maximum of 60 snapshots. No signal is transmitted.
 - The 3.1 browser API requires a session header. Report exports require an ID. The GUI no longer accepts live-host fields. Use the documented CLI for automation and `python3 -m satvuln --help` for available subcommands.
 
@@ -99,7 +115,7 @@ Node is used for development tests only. The ZIP includes a Python zipapp, launc
 
 ### Reproduce the screenshots
 
-The [screenshots workflow](.github/workflows/screenshots.yml) runs the local app in an empty temporary workspace and captures the synthetic lab. Run it manually from GitHub Actions to download fresh PNGs. Playwright and Chrome are only needed for this browser test.
+The [screenshots workflow](.github/workflows/screenshots.yml) runs the local app in an empty temporary workspace and captures the synthetic lab. It runs when the browser checks change on main and can also be started manually from GitHub Actions. Playwright and Chrome are only needed for this browser test.
 
 ## License
 

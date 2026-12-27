@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from satvuln.models import Severity, parse_semver
+from satvuln.models import Severity
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,19 @@ class Advisory:
     min_affected: str = "0.0.0"
     cvss_score: float = 0.0
     cvss_vector: str = ""
+    additional_ranges: Tuple[Tuple[str, str], ...] = ()
+
+    @property
+    def ranges(self) -> Tuple[Tuple[str, str], ...]:
+        return ((self.min_affected, self.affected_below),) + self.additional_ranges
+
+    @property
+    def bounds(self) -> str:
+        return " or ".join(f"[{low}, {high})" for low, high in self.ranges)
+
+    @property
+    def reference(self) -> str:
+        return "https://nvd.nist.gov/vuln/detail/" + self.id[4:] if self.id.startswith("SAT-CVE-") else ""
 
 
 # Strictly curated defensive vulnerability & hardening advisories for aerospace/SATCOM stacks.
@@ -29,7 +43,8 @@ class Advisory:
 ADVISORIES: Tuple[Advisory, ...] = (
     Advisory(
         id="SAT-CVE-2019-12256",
-        component_aliases=("vxworks", "ipnet"),
+        component_aliases=("vxworks",),
+        min_affected="6.5.0",
         title="Legacy VxWorks IPnet TCP/IP Stack Advisory (URGENT/11 Class)",
         affected_below="7.0.0",
         severity=Severity.CRITICAL,
@@ -49,14 +64,14 @@ ADVISORIES: Tuple[Advisory, ...] = (
     ),
     Advisory(
         id="SAT-CVE-2018-16524",
-        component_aliases=("freertos-plus-tcp", "freertos+tcp", "freertos"),
+        component_aliases=("freertos-plus-tcp", "freertos+tcp"),
         title="Outdated FreeRTOS / FreeRTOS+TCP Networking Advisory",
-        affected_below="10.1.0",
+        affected_below="10.0.2",
         severity=Severity.HIGH,
         category="Memory & Network Stack Security",
         description=(
-            "Older FreeRTOS kernel and FreeRTOS+TCP releases (prior to 10.1.0) contained multiple "
-            "packet-parsing and bounds-validation flaws affecting embedded telemetry/gateway nodes."
+            "Review the bundled FreeRTOS+TCP version and vendor patch history. "
+            "A kernel version alone cannot establish applicability."
         ),
         remediation=(
             "Upgrade FreeRTOS kernel and FreeRTOS+TCP to a currently maintained LTS release (10.5+ / 11.x) "
@@ -69,18 +84,17 @@ ADVISORIES: Tuple[Advisory, ...] = (
     Advisory(
         id="SAT-CVE-2022-3786",
         component_aliases=("openssl", "libssl"),
-        title="Legacy OpenSSL 3.0.x / 1.1.x Cryptographic Library Exposure",
+        title="OpenSSL 3.0 certificate handling advisory",
         affected_below="3.0.7",
         min_affected="3.0.0",
         severity=Severity.HIGH,
         category="Cryptographic Failures",
         description=(
-            "OpenSSL 3.0.0 through 3.0.6 contains known certificate-verification parsing defects "
-            "(such as CVE-2022-3786 / CVE-2022-3602) affecting ground-station TLS links and mTLS verification."
+            "The OpenSSL 3.0 release range includes a certificate verification defect. "
+            "Check the vendor package for the CVE-2022-3786 fix."
         ),
         remediation=(
-            "Upgrade OpenSSL to 3.0.15+ or 3.3+ LTS and enforce certificate pinning or strict CA chains "
-            "for satellite ground-link endpoints."
+            "Use a supported OpenSSL branch with the certificate verification fix."
         ),
         standard_ref="NIST SP 800-53 SC-13 / CWE-787",
         cvss_score=7.5,
@@ -89,19 +103,18 @@ ADVISORIES: Tuple[Advisory, ...] = (
     Advisory(
         id="SAT-CVE-2023-0286",
         component_aliases=("openssl", "libssl"),
-        title="Legacy OpenSSL 1.1.1 Series Below Security Baseline",
+        title="OpenSSL X.400 address handling advisory",
         affected_below="1.1.1t",
-        min_affected="1.1.0",
+        min_affected="1.1.1",
+        additional_ranges=(("1.0.2", "1.0.2zg"), ("3.0.0", "3.0.8")),
         severity=Severity.HIGH,
         category="Cryptographic Failures",
         description=(
-            "OpenSSL 1.1.1 releases prior to 1.1.1t are affected by X.400 address type confusion and "
-            "end-of-life status, risking TLS/mTLS stability and security in ground-segment services."
+            "Check the installed OpenSSL branch and vendor backports for the X.400 address fix. "
+            "Applicability depends on certificate revocation processing."
         ),
-        remediation=(
-            "Migrate from OpenSSL 1.1.1 (EOL) to a supported OpenSSL 3.x LTS branch with continuous patch tracking."
-        ),
-        standard_ref="NIST SP 800-53 SC-12 / SC-13",
+        remediation="Move to a supported, patched OpenSSL release and verify the vendor build.",
+        standard_ref="OpenSSL security advisory 2023-02-07",
     ),
     Advisory(
         id="SAT-CVE-2021-27138",
@@ -193,12 +206,14 @@ ADVISORIES: Tuple[Advisory, ...] = (
         component_aliases=("python", "cpython"),
         title="Outdated Python Runtime in Ground-Segment Tooling",
         affected_below="3.11.4",
-        min_affected="3.8.0",
+        min_affected="3.11.0",
+        additional_ranges=(("3.7.0", "3.7.17"), ("3.8.0", "3.8.17"),
+                           ("3.9.0", "3.9.17"), ("3.10.0", "3.10.12")),
         severity=Severity.MEDIUM,
         category="Ground-Segment Supply Chain",
         description=(
-            "Python versions prior to 3.11.4 contain URL-parsing and TLS-handling advisories "
-            "affecting ground-station automation scripts and telemetry ingestion services."
+            "The declared Python branch may predate its URL parsing fix. Verify installed patch "
+            "level and any vendor backports."
         ),
         remediation=(
             "Upgrade ground-segment Python runtimes to a supported release (3.11.9+ / 3.12+ / 3.13+) "
@@ -223,8 +238,9 @@ ADVISORIES: Tuple[Advisory, ...] = (
     Advisory(
         id="SAT-CVE-2023-32681",
         component_aliases=("requests",),
-        title="Outdated Python requests Library (Header Leak on Redirect)",
+        title="Requests proxy header handling on redirects",
         affected_below="2.31.0",
+        min_affected="2.3.0",
         severity=Severity.HIGH,
         category="Ground-Segment Supply Chain",
         description=(
@@ -238,17 +254,16 @@ ADVISORIES: Tuple[Advisory, ...] = (
     ),
     Advisory(
         id="SAT-CVE-2024-35195",
-        component_aliases=("urllib3",),
-        title="Outdated urllib3 Library (TLS Verification / Proxy Advisories)",
-        affected_below="2.0.7",
-        min_affected="2.0.0",
+        component_aliases=("requests",),
+        title="Requests session certificate verification advisory",
+        affected_below="2.32.0",
         severity=Severity.MEDIUM,
         category="Cryptographic Failures",
         description=(
-            "urllib3 2.0.x prior to 2.0.7 had cookie/authorization handling flaws across redirects."
+            "Requests sessions before 2.32.0 may retain a previous decision to disable certificate verification."
         ),
-        remediation="Upgrade urllib3 to >= 2.2.2 across mission automation services.",
-        standard_ref="NIST SP 800-53 SC-8",
+        remediation="Use a supported Requests release with the 2.32.0 fix or a verified vendor backport.",
+        standard_ref="GHSA-9wx4-h78v-vm56",
     ),
     Advisory(
         id="SAT-ADV-CRYPTOGRAPHY-LEGACY",
@@ -356,21 +371,36 @@ def normalize_component_name(name: str) -> str:
     return name.strip().lower().replace("_", "-")
 
 
+_VERSION = re.compile(r"v?([0-9]{1,9})\.([0-9]{1,9})(?:\.([0-9]{1,9}))?([a-z]{0,2})", re.I)
+
+
+def _release(version: str, openssl: bool = False) -> Optional[Tuple[int, ...]]:
+    """Exact releases only. Keep OpenSSL legacy letter patches in the comparison."""
+    m = _VERSION.fullmatch(version.strip().lower())
+    if not m:
+        return None
+    numbers = tuple(int(part or 0) for part in m.groups()[:3])
+    suffix = m[4]
+    if suffix and (not openssl or not m[3] or numbers[0] != 1 or
+                   (len(suffix) == 2 and not suffix.startswith("z"))):
+        return None
+    return numbers + tuple(ord(ch) for ch in suffix)
+
+
 def match_advisories(component_name: str, version_str: str) -> List[Advisory]:
-    """Return advisories affecting (component_name, version_str)."""
+    """Return candidate matches. Never interpret a constraint as an installed release."""
     norm = normalize_component_name(component_name)
-    parsed = parse_semver(version_str)
+    openssl = norm in {"openssl", "libssl"}
+    parsed = _release(version_str, openssl)
     if parsed is None:
         return []
-
-    matches: List[Advisory] = []
+    matches = []
     for adv in ADVISORIES:
         if norm not in adv.component_aliases:
             continue
-        upper = parse_semver(adv.affected_below)
-        lower = parse_semver(adv.min_affected) or (0, 0, 0)
-        if upper is None:
-            continue
-        if lower <= parsed < upper:
-            matches.append(adv)
+        for low, high in adv.ranges:
+            lower, upper = _release(low, openssl), _release(high, openssl)
+            if lower is not None and upper is not None and lower <= parsed < upper:
+                matches.append(adv)
+                break
     return matches

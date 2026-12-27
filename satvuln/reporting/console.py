@@ -63,10 +63,13 @@ def render_console_report(
     if result.risk_rating == "MODERATE":
         rating_color = "MEDIUM"
     lines.append("")
-    lines.append(
-        f"  Risk Score      : {_c(f'{result.risk_score}/100 [{result.risk_rating}]', rating_color, color)}  "
-        f"[{_risk_bar(result.risk_score)}]"
-    )
+    if result.risk_rating == "UNASSESSED":
+        lines.append("  Risk Score      : UNASSESSED")
+    else:
+        lines.append(
+            f"  Risk Score      : {_c(f'{result.risk_score}/100 [{result.risk_rating}]', rating_color, color)}  "
+            f"[{_risk_bar(result.risk_score)}]"
+        )
     sc = result.severity_counts
     crit_n = sc.get("CRITICAL", 0)
     high_n = sc.get("HIGH", 0)

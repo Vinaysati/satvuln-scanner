@@ -53,7 +53,8 @@ def bootstrap(demo, revised):
         "advisories": [
             dict(id=a.id, title=a.title, category=a.category, severity=a.severity.value,
                  description=a.description, remediation=a.remediation, standard_ref=a.standard_ref,
-                 components=list(a.component_aliases), affected_below=a.affected_below)
+                 components=list(a.component_aliases), affected_below=a.affected_below,
+                 bounds=a.bounds, reference=a.reference)
             for a in ADVISORIES
         ],
     }

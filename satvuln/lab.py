@@ -18,7 +18,7 @@ def _build_ccsds_packet(pkt_type: int, sec_hdr: int, apid: int, seq_count: int, 
 def generate(output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Synthetic CCSDS Space Packet dump (contains unencrypted TC, missing SDLS, repeated seq count, cleartext TM)
+    # 1. Synthetic CCSDS Space Packet dump (readable payloads, optional header absent, repeated sequence count)
     ccsds_bytes = b"".join(
         [
             _build_ccsds_packet(pkt_type=1, sec_hdr=0, apid=0x101, seq_count=42, payload=b"CMD_UNLOCK AUTH=DEMO_KEY REBOOT"),

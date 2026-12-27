@@ -82,8 +82,8 @@ class MissionTests(unittest.TestCase):
         self.assertEqual((status, boot["version"]), (200, __version__))
         self.assertTrue(boot["demo"]["metadata"]["synthetic"])
         self.assertNotIn(str(self.root), json.dumps(boot["demo"]))
-        self.assertEqual(len(boot["demo"]["findings"]), 43)
-        self.assertEqual(len(boot["revised"]["findings"]), 31)
+        self.assertEqual(len(boot["demo"]["findings"]), 45)
+        self.assertEqual(len(boot["revised"]["findings"]), 34)
         self.assertEqual(self.request("/unknown")[0], 404)
 
     def test_host_origin_and_session_required(self):

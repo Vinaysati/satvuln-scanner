@@ -13,10 +13,10 @@ const revised=()=>R.parse(structuredClone(initial.revised));
 test('synthetic revisions match two line shifts and have no new findings',()=>{
   const before=lab(), after=revised();
   const d=R.compare(before.report,after.report);
-  assert.deepEqual([d.added.length,d.changed.length,d.same.length,d.absent.length,d.moved.length],[0,0,31,12,2]);
+  assert.deepEqual([d.added.length,d.changed.length,d.same.length,d.absent.length,d.moved.length],[0,0,34,11,2]);
   assert.equal(d.caution,false);
-  assert.match(R.handover(before,after),/CRITICAL · 9 to 7/);
-  assert.equal(R.compare(after.report,before.report).added.length,12);
+  assert.match(R.handover(before,after),/CRITICAL · 6 to 4/);
+  assert.equal(R.compare(after.report,before.report).added.length,11);
 });
 test('different roots match relative files but warn about comparability',()=>{
   const a=lab().report, b=lab().report;
@@ -48,8 +48,8 @@ test('save and reopen an annotated review without changing the scanner data',()=
   const restored=R.parse(JSON.parse(R.serialize(r)));
   assert.deepEqual(restored.reviews.get(1),entry);
   assert.deepEqual(restored.report,r.report);
-  assert.equal(r.report.summary.risk_score,100);
-  assert.match(R.handover(revised(),r),/28 of these have no owner/);
+  assert.equal(r.report.summary.risk_score,99);
+  assert.match(R.handover(revised(),r),/25 of these have no owner/);
 });
 test('aggregate summaries exclude content from private free-text fields',()=>{
   const r=lab(), value='SENSITIVE_MARKER';
@@ -76,7 +76,7 @@ test('rebuild severity totals and discard any imported server key',()=>{
   const item=lab().report;
   item.summary.severity_counts.CRITICAL=0;item.report_id='revision';
   const restored=R.parse(item);
-  assert.equal(restored.report.summary.severity_counts.CRITICAL,9);
+  assert.equal(restored.report.summary.severity_counts.CRITICAL,6);
   assert.equal(restored.report.report_id,undefined);
   assert.equal(restored.key,undefined);
 });
@@ -120,9 +120,9 @@ test('dashboard templates, severity filtering, review drawer and comparisons',()
   const {call,slot}=controller();
   assert.match(slot('#view').innerHTML,/Mission overview/);
   assert.match(slot('#view').innerHTML,/Import report/);
-  assert.equal(slot('#nav-count').textContent,43);
+  assert.equal(slot('#nav-count').textContent,45);
   call("go('findings',{severity:'CRITICAL'})");
-  assert.equal(slot('#results').innerHTML.match(/<tr data-id/g).length,9);
+  assert.equal(slot('#results').innerHTML.match(/<tr data-id/g).length,6);
   call('details(run(),0)');
   assert.match(slot('#modal').innerHTML,/Save review/);
   call("go('history')");
@@ -148,4 +148,40 @@ test('imported values render as text in tables and details',()=>{
     assert.ok(!slot(key).innerHTML.includes('<i>private'));
     assert.ok(slot(key).innerHTML.includes('&lt;i&gt;private &amp; item&lt;/i&gt;'));
   }
+});
+
+test('coverage summary preserves unreadable capture count and rejects invalid counts',()=>{
+  const r=lab();
+  r.report.metadata.captures_unassessed=2;
+  assert.match(R.brief(r),/Unassessed captures 2/);
+  r.report.metadata.captures_unassessed=-1;
+  assert.throws(()=>R.parse(r.report),/valid SatVulnScan/);
+});
+
+test('RF summary distinguishes a shift from missing baseline data',()=>{
+  const {call}=controller();
+  assert.match(call("floorSummary({status:'rise',windows:8,delta_db:10,threshold_db:6})"),/Sustained rise/);
+  assert.match(call("floorSummary({status:'insufficient',windows:3})"),/at least 6 full windows/);
+  assert.equal(call("floorSummary(null)"),'');
+});
+
+test('advisory search displays the Requests package boundary',()=>{
+  const {call,slot}=controller();
+  call("go('library')");
+  slot('#adv-q').value='CVE-2024-35195';
+  slot('#adv-q').oninput();
+  const text=slot('#adv-items').innerHTML;
+  assert.match(text,/Requests session/);
+  assert.match(text,/2\.32\.0/);
+  assert.doesNotMatch(text,/urllib3/);
+});
+
+test('RF reference is session-local and pauses on incompatible settings',()=>{
+  const {call}=controller(true);
+  call("rfReference={source:'demo',sample_rate_hz:1000,fft_size:512,noise_floor_dbfs:-50,floor_change:{status:'no-shift'}}");
+  assert.match(call("referenceView({...rfReference,noise_floor_dbfs:-42})"),/\+8.00 dB/);
+  for(const prop of ["source:'file'","sample_rate_hz:2000","fft_size:256","gain_db:40","iq_format:'cu8'"]){
+    assert.match(call("referenceView({...rfReference,"+prop+"})"),/comparison paused/);
+  }
+  assert.equal(call("referenceView({source:'rtl_sdr'})"),'');
 });

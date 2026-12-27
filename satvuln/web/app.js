@@ -32,6 +32,7 @@ const empty=s=>`<p class="empty">${e(s)}</p>`;
 const lab=m=>m.synthetic?`<span class="tag">${icon('lab',14)} Synthetic lab</span>`:'';
 const tag=stage=>`<span class="stage s${stages.indexOf(stage)}">${e(stage)}</span>`;
 const PAGE=15;
+let rfReference=null;
 let boot,runs=[],active=0,route='overview',base=0,after=1,filters={},page=0,toastTimer,rfTimer,latestRf,rfBusy=false;
 const run=()=>runs[active], meta=()=>run().report.metadata;
 const nameOf=r=>r.name || basename(r.report.metadata.target_path);
@@ -207,6 +208,7 @@ function details(r,i) {
   const f=r.report.findings[i], rec=r.reviews.get(i);
   dialog('Finding details',`<div class="actions">${pill(f.severity)} ${tag(stageFor(r,i))} <span class="muted">${e(nameOf(r))}</span></div>
     <h3>${e(f.title)}</h3><div class="mono muted">${e(f.id)}</div>
+    ${f.id.startsWith('SAT-CVE-')?'<p class="warn">Version match only. Verify the installed build and vendor backports.</p>':''}
     <p>${e(f.description)}</p><div class="subhead">Evidence</div>
     <pre>${e(f.target)} ${e(f.location)}<br>${e(f.evidence)}</pre>
     <section class="fix"><b>Suggested remediation</b><p>${e(f.remediation)}</p></section>
@@ -330,7 +332,7 @@ function scanDialog(){
     <div class="two checks">${boot.modules.map(k=>`<label><input type="checkbox" name="modules" checked value="${k}">${e(title(k))}</label>`).join('')}</div>
     <label>Minimum severity<select name="min_severity">${options([...levels].reverse())}</select></label>
     <details><summary>Optional external services</summary>
-      <div class="checks"><label><input type="checkbox" name="live_cve">Send component names and versions to OSV</label>
+      <div class="checks"><label><input type="checkbox" name="live_cve">Check component names and versions with OSV. May query FIRST for CVE scores and download CISA KEV.</label>
       <label><input type="checkbox" name="integrate_auto">Run installed adapters with local user permissions</label></div>
       <small>Third-party tools may access the network and read other files. Only enable them on trusted inputs.</small></details>
     <div class="actions"><button class="btn primary" id="submit-scan">${icon('play')} Run scan</button>${button('demo','Open synthetic lab','lab','link')}</div>
@@ -365,6 +367,7 @@ function library(){
     const rows=boot.advisories.filter(a=>[a.id,a.title,a.category,...a.components].join(' ').toLowerCase().includes(q));
     $('#adv-items').innerHTML=`<h2>Local references <span class="count">${rows.length}</span></h2>`+
       (rows.map(a=>`<details><summary>${pill(a.severity)} ${e(a.title)}</summary><div class="mono muted">${e(a.id)} · ${e(a.standard_ref)}</div>
+      <p>Candidate versions · ${e(a.bounds)} (upper limits excluded)</p>
       <p>${e(a.description)}</p><p>${e(a.remediation)}</p></details>`).join('')||empty('No local matches.'));
   }
   $('#adv-q').oninput=list;list();
@@ -466,14 +469,52 @@ async function capture(form){
   }catch(err){stopSweep();fail(err);}
   finally{btn.disabled=false;rfBusy=false;}
 }
+function floorSummary(change) {
+  if(!change)return '';
+  const labels={'insufficient':'Need at least 6 full windows','floor-limited':'Measurement floor reached',
+    'rise':'Sustained rise','drop':'Sustained drop','no-shift':'No sustained shift'};
+  const delta=change.delta_db;
+  return `<div class="floor-check" data-floor="${e(change.status)}">
+    <b>Noise floor · ${e(labels[change.status]||'Unavailable')}</b>
+    <small>${e(change.windows)} FFT windows${delta==null?'':` · Δ ${delta>0?'+':''}${e(delta)} dB · Threshold ${e(change.threshold_db)} dB`}</small>
+    <small>Compares early and late FFT windows in this snapshot. A shift alone cannot identify interference.</small></div>`;
+}
+function referenceKey(r){
+  return JSON.stringify([r.source,r.center_rf_mhz,r.sample_rate_hz,r.fft_size,r.lnb_lo_mhz,r.gain_db,r.iq_format]);
+}
+function referenceView(r){
+  if(portable || !['file','demo'].includes(r.source))return '';
+  const usable=['rise','drop','no-shift'].includes(r.floor_change?.status);
+  const clear=rfReference?button('clearReference','Clear reference',null,'link'):'';
+  const pin=usable?button('setReference',rfReference?'Replace reference':'Set as reference',null,'btn'):'';
+  let message=usable?'Compare the next snapshot with this one.':'A reference requires six usable windows.';
+  if(rfReference===r)message='Reference saved for this tab. Capture another matching snapshot.';
+  else if(rfReference && referenceKey(rfReference)!==referenceKey(r))
+    message='Source or settings changed. Reference comparison paused.';
+  else if(rfReference && usable){
+    const delta=r.noise_floor_dbfs-rfReference.noise_floor_dbfs;
+    message='Median floor change '+(delta>0?'+':'')+delta.toFixed(2)+' dB vs '+rfReference.timestamp_utc+
+      '. Check calibration before comparing files.';
+  }
+  return `<div class="rf-reference"><small id="comparison-note">${e(message)}</small>
+    <div class="actions">${pin}${clear}</div></div>`;
+}
+function setReference(value){
+  rfReference=value;
+  const panel=$('#reference-box');
+  if(panel)panel.innerHTML=referenceView(latestRf);
+}
 function plot(r){
   const box=$('#spectrum'),old=$('#water');
-  const key=[r.source,r.center_rf_mhz,r.sample_rate_hz,r.fft_size,r.lnb_lo_mhz,r.gain_db].join('/');
+  const key=[r.source,r.mode_label,r.center_rf_mhz,r.sample_rate_hz,r.fft_size,r.lnb_lo_mhz,r.gain_db].join('/');
   box.innerHTML=`<h2>Spectrum</h2><p class="mono">${e(r.mode_label)} · ${e(r.timestamp_utc)}</p>
     <div class="facts"><span>Peak ${r.peak_freq_mhz} MHz</span><span>SNR ${r.peak_snr_db} dB</span><span>Floor ${r.noise_floor_dbfs} dBFS</span></div>
+    ${floorSummary(r.floor_change)}
+    <div id="reference-box">${referenceView(r)}</div>
     <canvas id="plot" width="960" height="290" aria-label="Signal power by frequency"></canvas>
     <h2>Waterfall</h2><small>One row per snapshot, newest at the top</small>
     <canvas id="water" width="960" height="116" aria-label="Recent snapshots"></canvas>
+    <div class="facts"><span>Flatness ${e(r.spectral_flatness)}</span><span>Excess kurtosis ${e(r.spectral_kurtosis)}</span><span>Noise spread ${e(r.noise_sigma_db)} dB</span></div>
     <h2>Carrier peaks</h2><div class="peaks">${r.peaks.map(p=>`<div><b>${p.freq_mhz} MHz</b>${p.power_dbfs} dBFS <span>${p.snr_db} dB SNR</span></div>`).join('')||empty('No peaks in this snapshot.')}</div>
     ${r.anomalies.map(a=>`<p>${e(a.title)} · ${e(a.detail)}</p>`).join('')}
     ${r.saved_iq_path?`<p>Saved to ${e(r.saved_iq_path)}</p>`:''}`;
@@ -508,6 +549,7 @@ function help(){
 }
 
 const actions={
+  setReference:()=>setReference(latestRf),clearReference:()=>setReference(null),
   help, scope, scan:scanDialog, close:()=>modal.close(), export:exportDialog, import:()=>{modal.close();$('#import').click();},
   demo:()=>selectRun(0),compareLab:()=>{base=0;after=1;go('history');},
   clear:()=>go('findings'),all:()=>go('findings'),prev:()=>{page--;results();},next:()=>{page++;results();},

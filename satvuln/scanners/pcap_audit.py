@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 from satvuln.models import Confidence, Finding, Severity
-from satvuln.scanners.protocol_audit import _analyze_mavlink, _bytes_ascii_ratio, _parse_ccsds_packets
+from satvuln.scanners.protocol_audit import (
+    _analyze_mavlink, _bytes_ascii_ratio, _parse_ccsds_packets, secondary_header_observation,
+)
 
 MODULE_NAME = "pcap_audit"
 
@@ -45,20 +47,22 @@ def _parse_classic_pcap(data: bytes) -> Tuple[int, List[bytes]]:
     else:
         return -1, []
 
-    _, _, _, _, _, _, linktype = struct.unpack_from(f"{endian}IHHiIII", data, 0)
+    _, major, minor, _, _, snaplen, linktype = struct.unpack_from(f"{endian}IHHiIII", data, 0)
+    if (major, minor) != (2, 4) or not snaplen:
+        return -1, []
     frames: List[bytes] = []
     offset = 24
     total = len(data)
 
     while offset + 16 <= total and len(frames) < 5000:
-        _, _, incl_len, _ = struct.unpack_from(f"{endian}IIII", data, offset)
+        _, _, incl_len, original = struct.unpack_from(f"{endian}IIII", data, offset)
         offset += 16
-        if incl_len > 262144 or offset + incl_len > total:
-            break
+        if not 0 < incl_len <= min(262144, snaplen, original) or offset + incl_len > total:
+            return -1, []
         frames.append(data[offset : offset + incl_len])
         offset += incl_len
 
-    return linktype, frames
+    return (linktype, frames) if offset == total else (-1, [])
 
 
 def _parse_pcapng(data: bytes) -> Tuple[int, List[bytes]]:
@@ -77,23 +81,40 @@ def _parse_pcapng(data: bytes) -> Tuple[int, List[bytes]]:
 
     offset = 0
     total = len(data)
-    linktype = 1
+    linktype = -1
+    interfaces = []
     frames: List[bytes] = []
 
     while offset + 12 <= total and len(frames) < 5000:
         block_type, block_len = struct.unpack_from(f"{endian}II", data, offset)
-        if block_len < 12 or offset + block_len > total:
-            break
-        if block_type == 0x00000001 and block_len >= 20:  # Interface Description Block
-            linktype = struct.unpack_from(f"{endian}H", data, offset + 8)[0]
-        elif block_type == 0x00000006 and block_len >= 32:  # Enhanced Packet Block
-            cap_len = struct.unpack_from(f"{endian}I", data, offset + 20)[0]
-            pkt_start = offset + 28
-            if cap_len <= block_len - 32 and pkt_start + cap_len <= total:
-                frames.append(data[pkt_start : pkt_start + cap_len])
+        if (block_len < 12 or block_len % 4 or offset + block_len > total
+                or struct.unpack_from(f"{endian}I", data, offset + block_len - 4)[0] != block_len):
+            return -1, []
+        if block_type == 0x0A0D0D0A:
+            if offset != 0 or block_len < 28 or struct.unpack_from(f"{endian}H", data, 12)[0] != 1:
+                return -1, []
+        elif block_type == 1:
+            if block_len < 20:
+                return -1, []
+            interfaces.append(struct.unpack_from(f"{endian}H2xI", data, offset + 8))
+        elif block_type == 6:
+            if block_len < 32:
+                return -1, []
+            interface, _, _, cap_len, original = struct.unpack_from(f"{endian}IIIII", data, offset + 8)
+            if interface >= len(interfaces):
+                return -1, []
+            kind, snaplen = interfaces[interface]
+            if linktype not in (-1, kind) or not 0 < cap_len <= min(original, block_len - 32, 262144):
+                return -1, []
+            if snaplen and cap_len > snaplen:
+                return -1, []
+            linktype = kind
+            frames.append(data[offset + 28 : offset + 28 + cap_len])
+        elif block_type in (2, 3):
+            return -1, []  # This reader supports enhanced packet blocks only.
         offset += block_len
 
-    return linktype, frames
+    return (linktype, frames) if offset == total else (-1, [])
 
 
 def _extract_ip_transport_payload(frame: bytes, linktype: int) -> List[Tuple[str, int, int, bytes]]:
@@ -119,17 +140,25 @@ def _extract_ip_transport_payload(frame: bytes, linktype: int) -> List[Tuple[str
     if (ver_ihl >> 4) != 4:
         return []
     ihl = (ver_ihl & 0x0F) * 4
+    ip_len = struct.unpack_from(">H", frame, ip_offset + 2)[0]
+    if ihl < 20 or ip_len < ihl or ip_offset + ip_len > len(frame):
+        return []
+    frame = frame[:ip_offset + ip_len]
     proto_num = frame[ip_offset + 9]
     l4_offset = ip_offset + ihl
 
     if proto_num == 17 and l4_offset + 8 <= len(frame):  # UDP
         src_p, dst_p, udp_len, _ = struct.unpack_from(">HHHH", frame, l4_offset)
-        payload = frame[l4_offset + 8 : l4_offset + max(8, udp_len)]
+        if udp_len < 8 or l4_offset + udp_len > len(frame):
+            return []
+        payload = frame[l4_offset + 8 : l4_offset + udp_len]
         return [("UDP", src_p, dst_p, payload)] if payload else []
 
     if proto_num == 6 and l4_offset + 20 <= len(frame):  # TCP
         src_p, dst_p = struct.unpack_from(">HH", frame, l4_offset)
         data_offset = ((frame[l4_offset + 12] >> 4) & 0x0F) * 4
+        if data_offset < 20 or l4_offset + data_offset > len(frame):
+            return []
         payload = frame[l4_offset + data_offset :]
         return [("TCP", src_p, dst_p, payload)] if payload else []
 
@@ -261,11 +290,13 @@ def scan_pcap_file(file_path: Path) -> Tuple[List[Finding], int]:
 
     target = str(file_path)
     if len(data) < 4:
-        return findings, len(data)
+        return findings, 0
 
     # KISS/AX.25 file path
-    if file_path.suffix.lower() in {".kiss", ".kss"} or (data[0] == 0xC0 and data.count(0xC0) >= 2):
+    if file_path.suffix.lower() in {".kiss", ".kss"}:
         ax_frames = _decode_kiss_frames(data)
+        if data[0] != 0xC0 or data[-1] != 0xC0 or not any(len(f) >= 16 and f[13] & 1 for f in ax_frames):
+            return [], 0
         findings.extend(_check_ax25_frames(ax_frames, target))
         return findings, len(data)
 
@@ -275,8 +306,12 @@ def scan_pcap_file(file_path: Path) -> Tuple[List[Finding], int]:
     else:
         linktype, frames = _parse_classic_pcap(data)
 
-    if linktype < 0 or not frames:
-        return findings, len(data)
+    if linktype not in (1, 3, 101, 113) or not frames:
+        return [], 0
+    if linktype == 3:
+        if not any(len(f) >= 16 and f[13] & 1 for f in frames):
+            return [], 0
+        return _check_ax25_frames(frames, target), len(data)
 
     all_payloads: List[bytes] = []
     exposed_ports_seen: Dict[int, str] = {}
@@ -284,9 +319,6 @@ def scan_pcap_file(file_path: Path) -> Tuple[List[Finding], int]:
     ccsds_tc_total = 0
 
     for frm in frames:
-        if linktype == 3:  # AX.25 linktype
-            findings.extend(_check_ax25_frames([frm], target))
-            continue
         for proto, src_p, dst_p, payload in _extract_ip_transport_payload(frm, linktype):
             all_payloads.append(payload)
             for port in (src_p, dst_p):
@@ -300,26 +332,12 @@ def scan_pcap_file(file_path: Path) -> Tuple[List[Finding], int]:
                     if pkt["sec_hdr"] == 0:
                         ccsds_tc_no_sechdr += 1
 
-    if ccsds_tc_total > 0 and ccsds_tc_no_sechdr > 0:
-        findings.append(
-            Finding(
-                id="SAT-PROTO-CCSDS-TC-NO-SECHDR",
-                title="CCSDS Telecommand Frames in PCAP Missing Secondary Header / SDLS Context",
-                category="Insecure Protocol Design",
-                severity=Severity.CRITICAL,
-                confidence=Confidence.HIGH,
-                module=MODULE_NAME,
-                target=target,
-                location=f"frames={len(frames)}",
-                description=(
-                    f"Extracted {ccsds_tc_no_sechdr} of {ccsds_tc_total} CCSDS Telecommand packet(s) from "
-                    "network capture with Secondary Header flag = 0 (missing SDLS/security header)."
-                ),
-                evidence=f"pcap_frames={len(frames)}, tc_total={ccsds_tc_total}, tc_no_sechdr={ccsds_tc_no_sechdr}",
-                remediation="Enforce CCSDS 355.0-B-2 SDLS authenticated encryption on all ground-to-space TC traffic.",
-                standard_ref="CCSDS 133.0-B-2 / CCSDS 355.0-B-2",
-            )
-        )
+    if not all_payloads:
+        return [], 0
+    if ccsds_tc_no_sechdr:
+        findings.append(secondary_header_observation(
+            target, MODULE_NAME, f"frames={len(frames)}", ccsds_tc_total, ccsds_tc_no_sechdr
+        ))
 
     if exposed_ports_seen:
         # Highlight unencrypted/unauthenticated ground-segment service traffic seen on the wire
