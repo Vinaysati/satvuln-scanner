@@ -21,7 +21,7 @@
 
 SatVulnScan brings firmware, ground station settings, telemetry, packet captures, RF configuration and software inventories into one local dashboard. Open a finding to inspect its evidence, assign an owner and compare the result with the next assessment.
 
-[![Mission Control dashboard with the synthetic lab exercise](docs/screenshots/overview.png)](docs/screenshots/overview.png)
+[![Mission Control dashboard with 45 observations in the synthetic lab](docs/screenshots/overview.png)](docs/screenshots/overview.png)
 
 ## Quick start
 
@@ -37,13 +37,13 @@ The browser opens at [127.0.0.1:8765](http://127.0.0.1:8765) with two synthetic 
 
 ## Screenshots
 
-These screenshots show the previous beta’s synthetic lab in Chrome. The new rules change the counts. Select any image to open it at full size.
+These screenshots show the 3.1 beta 2 synthetic lab in Chrome. Select any image to open it at full size.
 
 | Filter findings | Review evidence |
 | --- | --- |
-| [![Synthetic findings filtered by critical severity](docs/screenshots/findings.png)](docs/screenshots/findings.png) | [![Finding details with evidence, remediation, owner and review notes](docs/screenshots/review.png)](docs/screenshots/review.png) |
+| [![Six critical observations in the synthetic exercise](docs/screenshots/findings.png)](docs/screenshots/findings.png) | [![Finding details with evidence, remediation, owner and review notes](docs/screenshots/review.png)](docs/screenshots/review.png) |
 | **Compare assessments** | **Explore the RF lab** |
-| [![Comparison showing recurring observations and changes after a configuration update](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Synthetic receiver spectrum, waterfall and carrier peaks](docs/screenshots/rf-lab.png)](docs/screenshots/rf-lab.png) |
+| [![Comparison showing 34 recurring observations and 11 absent after a configuration change](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Synthetic receiver spectrum, noise floor trend and reference comparison](docs/screenshots/rf-lab.png)](docs/screenshots/rf-lab.png) |
 
 ## What changed in 3.1 beta 2
 

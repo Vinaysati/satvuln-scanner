@@ -55,6 +55,12 @@ The application generates the first eight-file exercise in a temporary directory
 
 The review identifies 34 recurring observations, two of which moved by one line, and 11 observations absent from the second run. No new observations appear. A missing observation requires manual verification. These counts describe a deliberately constructed exercise. They cannot establish precision or recall.
 
+### Verified results
+
+[Linux CI at 74e3156](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52115616967) passed all 43 Python tests on 3.10, 3.11, 3.12 and 3.14, including loopback HTTP. All 16 JavaScript tests passed. The Python suite included 80 synthetic RF cases. [Chrome](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52115616959) checked the review workflow, report comparison, RF reference and mobile width at 390 px.
+
+Local runs on Python 3.11, 3.14 and 3.15 each passed 42 tests. The environment denied socket binding, so the loopback test skipped locally. Local packaging checks covered the installed wheel, ZIP and portable exports.
+
 ### Reproduce the checks
 
 Use the commands in the [README](README.md#tests-and-distribution). The Python suite includes a loopback integration test. A restricted environment may skip this test. Inspect the [Linux CI logs](https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml) for the exact revision. The [Chrome check](https://github.com/Vinaysati/satvuln-scanner/actions/workflows/screenshots.yml) covers the served dashboard, comparison, saved review, RF reference and mobile width.
@@ -89,8 +95,6 @@ Existing products already support reimport and location-aware matching. Do not c
 - [CCSDS Space Packet Protocol, section 4.1.4.2.1.2](https://ccsds.org/Pubs/133x0b2e2.pdf#page=36) and [Space Data Link Security, section 2.1](https://ccsds.org/Pubs/355x0b2.pdf#page=14)
 - [Requests session verification advisory](https://github.com/advisories/GHSA-9wx4-h78v-vm56) and [Requests proxy header advisory](https://github.com/advisories/GHSA-j8r2-6x86-q33q)
 - [OpenSSL advisory catalog](https://openssl-library.org/news/vulnerabilities/index.html) and [Python branch fixes](https://www.csa.gov.sg/alerts-and-advisories/alerts/al-2023-106/)
-
-
 - [OWASP cross-site request forgery prevention guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
 - [FIRST CVSS v3.1 specification and vector requirements](https://www.first.org/cvss/v3.1/specification-document)
 - [DefectDojo reimport and location matching](https://docs.defectdojo.com/import_data/import_intro/reimport/)
