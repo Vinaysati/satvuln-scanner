@@ -1,0 +1,84 @@
+name: RF dataset replay
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/rf_benchmark.py
+      - .github/workflows/rf-replay.yml
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[rf-replay]')
+    timeout-minutes: 14
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [iq, highway]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0794857093e28785872c939c7f846b9c1a09e19f
+          path: previous
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch pinned IQ excerpts
+        if: matrix.input == 'iq'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/samples.npz" https://raw.githubusercontent.com/Parth15-git/gnss-interference-detector/5c9ede6ed22113939c45e085652edf01270b1840/samples/samples.npz
+          echo "INPUT_PATH=$RUNNER_TEMP/samples.npz" >> "$GITHUB_ENV"
+      - name: Fetch only the selected Highway 2 measurements
+        if: matrix.input == 'highway'
+        run: |
+          python - <<'PY'
+          import concurrent.futures, os, pathlib, re, time, urllib.request
+          from tools.rf_benchmark import selections
+          root = pathlib.Path(os.environ['RUNNER_TEMP']) / "highway"
+          (root / "data").mkdir(parents=True)
+          base = "https://raw.githubusercontent.com/FelixOtt94/fiot_highway2/2399b6bcf83a733eb7fd991f010b0fbf35577d8a/"
+          def fetch(name):
+              if name != 'test.txt' and not re.fullmatch(r'data/[0-9]{6}[.]npy', name):
+                  raise ValueError('Unexpected file name')
+              for retry in range(4):
+                  try:
+                      with urllib.request.urlopen(base + name, timeout=30) as response:
+                          data = response.read(1000000)
+                      if len(data) != (59328 if name == 'test.txt' else 995456):
+                          raise OSError("Incomplete download")
+                      (root / name).write_bytes(data)
+                      return
+                  except OSError:
+                      if retry == 3:
+                          raise
+                      time.sleep(2 ** (retry + 1))
+          fetch("test.txt")
+          files = [n for rows in selections(root / "test.txt").values() for n, _ in rows]
+          assert len(set(files)) == 384
+          with concurrent.futures.ThreadPoolExecutor(4) as pool:
+              list(pool.map(fetch, files))
+          PY
+          echo "INPUT_PATH=$RUNNER_TEMP/highway" >> "$GITHUB_ENV"
+      - name: Compare both versions on the same local data
+        env:
+          INPUT_KIND: ${{ matrix.input }}
+        run: |
+          python tools/rf_benchmark.py --scanner previous "--$INPUT_KIND" "$INPUT_PATH" | tee before.json
+          python tools/rf_benchmark.py "--$INPUT_KIND" "$INPUT_PATH" | tee after.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rf-scores-${{ matrix.input }}
+          path: |
+            before.json
+            after.json
+          if-no-files-found: error

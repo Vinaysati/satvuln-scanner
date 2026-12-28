@@ -29,6 +29,14 @@ from typing import Any, Dict, List, Optional, Tuple
 # Standard satellite band & Dish LNB presets (receive-only frequencies).
 BAND_PRESETS: List[Dict[str, Any]] = [
     {
+        "id": "gps_l1_file",
+        "name": "GPS L1 · Offline IQ review",
+        "rf_freq_mhz": 1575.42,
+        "lnb_lo_mhz": 0.0,
+        "sample_rate_hz": 10000000,
+        "notes": "Use the actual recording rate. Multi-peak review requires 10 ms.",
+    },
+    {
         "id": "vhf_apt",
         "name": "VHF Weather / APT & CubeSat",
         "rf_freq_mhz": 137.50,
@@ -519,6 +527,7 @@ def capture_and_analyze(
     fft_size: int = 512,
     save_dir: Optional[Path] = None,
     baseline_psd_dbfs: Optional[List[float]] = None,
+    sample_offset: int = 0,
 ) -> Dict[str, Any]:
     """Run passive RX-only RF capture and FFT spectrum analysis.
 
@@ -547,17 +556,9 @@ def capture_and_analyze(
         fpath = Path(iq_file)
         if not fpath.is_file():
             raise FileNotFoundError(f"IQ file not found: {iq_file}")
-        # Only the prefix used by the FFT is needed, even for large recordings.
-        width = {"cu8": 2, "cs8": 2, "cs16": 4, "cf32": 8}.get(iq_format.strip().lower())
-        if not width:
-            raise ValueError("Unsupported IQ format.")
-        with fpath.open("rb") as stream:
-            raw = stream.read(width * max(num_samples, 8192))
-        if len(raw) < width * fft_size or len(raw) % width:
-            raise ValueError("Supply at least one full FFT window and complete IQ pairs.")
-        samples = decode_iq_bytes(raw, fmt=iq_format, max_samples=max(num_samples, 8192))
-        if not all(math.isfinite(s.real) and math.isfinite(s.imag) for s in samples):
-            raise ValueError("IQ data includes non-finite samples.")
+        from .rf_review import review_file
+        analysis = review_file(fpath, iq_format.strip().lower(), rf_freq_mhz, sample_rate_hz,
+                               fft_size, baseline_psd_dbfs, sample_offset)
         mode_label = f"OFFLINE IQ FILE ({fpath.name}, {iq_format})"
     elif src == "rtl_sdr":
         rtl_bin = shutil.which("rtl_sdr")
@@ -622,13 +623,11 @@ def capture_and_analyze(
         _save_cu8(samples, out_file)
         saved_path = str(out_file)
 
-    analysis = compute_psd_spectrum(
-        samples=samples,
-        center_rf_mhz=rf_freq_mhz,
-        sample_rate_hz=float(sample_rate_hz),
-        fft_size=fft_size,
-        baseline_psd_dbfs=baseline_psd_dbfs,
-    )
+    if src != "file":
+        analysis = compute_psd_spectrum(samples, rf_freq_mhz, float(sample_rate_hz),
+                                        fft_size, baseline_psd_dbfs)
+        analysis["samples_read"] = len(samples)
+        analysis["samples_analyzed"] = analysis["floor_change"]["windows"] * fft_size
     analysis.update(
         {
             "timestamp_utc": timestamp,
@@ -639,8 +638,6 @@ def capture_and_analyze(
             "lnb_lo_mhz": lnb_lo_mhz,
             "if_freq_mhz": if_freq_mhz,
             "gain_db": gain_db,
-            "samples_read": len(samples),
-            "samples_analyzed": analysis["floor_change"]["windows"] * fft_size,
             "saved_iq_path": saved_path,
         }
     )

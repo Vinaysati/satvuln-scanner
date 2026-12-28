@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml"><img alt="SatVulnScan CI" src="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml/badge.svg?branch=main"></a>
   <a href="pyproject.toml"><img alt="Python 3.9 or newer" src="https://img.shields.io/badge/Python-3.9%2B-3979ad?logo=python&amp;logoColor=white"></a>
-  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta 2" src="https://img.shields.io/badge/Version-3.1_beta_2-42c9b1"></a>
+  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta 3" src="https://img.shields.io/badge/Version-3.1_beta_3-42c9b1"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-64748b"></a>
 </p>
 <p align="center">
@@ -44,6 +44,16 @@ These screenshots show the 3.1 beta 2 synthetic lab in Chrome. Select any image 
 | [![Six critical observations in the synthetic exercise](docs/screenshots/findings.png)](docs/screenshots/findings.png) | [![Finding details with evidence, remediation, owner and review notes](docs/screenshots/review.png)](docs/screenshots/review.png) |
 | **Compare assessments** | **Explore the RF lab** |
 | [![Comparison showing 34 recurring observations and 11 absent after a configuration change](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Synthetic receiver spectrum, noise floor trend and reference comparison](docs/screenshots/rf-lab.png)](docs/screenshots/rf-lab.png) |
+
+## Offline RF review in 3.1 beta 3
+
+In the Python app, choose **RF lab → IQ file**. Enter the file name and format. For centered GPS L1 recordings choose **GPS L1 · Offline IQ review** and set the actual sample rate. The default 512-point FFT matches the [before and after benchmark](docs/RF_BENCHMARK.md). The screenshots above show the earlier beta.
+
+- File review covers up to 1,048,576 complex samples per request. A short tail overlaps the preceding block to complete the FFT. For larger files the dashboard shows the range reviewed and the next sample offset. Enter that offset to continue. The spectrum shows one representative block. Notices cover the selected range.
+- At 1575.42 MHz, the offline checks look for repeated signal structure and persistent raised bands. A separate GPS C/A check examines the first 10 ms of the selected range. It needs 2.048–50 MHz sampling in whole kHz. This CPU-intensive check can take several seconds. Multipath can also produce multiple peaks. Short inputs are marked insufficient.
+- Choose **Set as reference** on a known clean spectrum. The app compares compatible files against this spectrum on the local server, including changes in adjacent bands after correcting for gain. A reference does not guarantee better detection.
+
+On the original outdoor sample, 76 of 128 affected files raised a notice, up from 2. Two of 128 clean files also raised notices in both versions. The matched short spoofing windows still produced no alerts. Review the [scope and limitations](docs/RF_BENCHMARK.md) before using the results.
 
 ## What changed in 3.1 beta 2
 

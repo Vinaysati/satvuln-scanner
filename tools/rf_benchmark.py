@@ -1,0 +1,140 @@
+"""Replay archived GNSS measurements. See docs/RF_BENCHMARK.md for sources."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import struct
+import sys
+import tempfile
+import zipfile
+from collections import Counter
+from pathlib import Path
+
+IQ_HASH = "5fa6e3aa26878ff28581ecae0364fb572fab683cb6d352599a0f115eb7ae58a4"
+TEST_BLOB = "3951f4d75d7ee94ef61b90bcfe40b2099f69736f"
+
+
+def metrics(rows):
+    c = Counter(rows)
+    tp, fn = c[True, True], c[True, False]
+    fp, tn = c[False, True], c[False, False]
+    return dict(tp=tp, fn=fn, fp=fp, tn=tn, accuracy=round((tp + tn) / len(rows), 6),
+                recall=round(tp / (tp + fn), 6) if tp + fn else None,
+                fpr=round(fp / (fp + tn), 6) if fp + tn else None)
+
+
+def iq_cases(archive, rf):
+    if archive.stat().st_size != 3580361 or hashlib.sha256(archive.read_bytes()).hexdigest() != IQ_HASH:
+        raise ValueError("Expected the exact public samples.npz excerpt archive.")
+    # Pinned NPY v1 files have 128-byte headers and interleaved signed LE pairs.
+    results, whole = {}, {}
+    with zipfile.ZipFile(archive) as z, tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "recording.iq"
+
+        def analyze(raw, fmt, baseline=None):
+            path.write_bytes(raw)
+            return rf.capture_and_analyze(source="file", iq_file=str(path), iq_format=fmt,
+                                          rf_freq_mhz=1575.42, sample_rate_hz=10_000_000,
+                                          baseline_psd_dbfs=baseline)
+
+        reference = analyze(z.read("calibration.npy")[128:128 + 16384], "cs8")["psd_dbfs"]
+        for name in ("clean", "jam_triangular", "jam_tick", "jam_narrow",
+                     "spoof_before", "spoof_during", "calibration"):
+            raw = z.read(name + ".npy")[128:]
+            tuni = name.startswith("spoof_")
+            group = "SS33" if tuni else "control" if name == "calibration" else "LINKS"
+            positive = name.startswith("jam_") or name == "spoof_during"
+            fmt, size = ("cs16", 32768) if tuni else ("cs8", 16384)
+            report = analyze(raw, fmt)
+            whole[name] = dict(analyzed=report["samples_analyzed"], gps=report.get("gps_l1"),
+                               notices=[a["title"] for a in report["anomalies"]])
+            for start in range(size if group == "control" else 0, len(raw) - size + 1, size):
+                for mode in (["default"] if tuni else ["default", "reference"]):
+                    base = reference if mode == "reference" else None
+                    report = analyze(raw[start:start + size], fmt, base)
+                    if report["samples_analyzed"] != 8192:
+                        raise ValueError("Incomplete IQ benchmark window.")
+                    results.setdefault(group + "_" + mode, []).append((positive, bool(report["anomalies"])))
+    return {"windows": {k: metrics(v) for k, v in results.items()}, "whole_clips": whole}
+
+
+def selections(index):
+    if index.stat().st_size != 59328:
+        raise ValueError("Unexpected split size.")
+    data = index.read_bytes()
+    if hashlib.sha1(b"blob 59328\0" + data).hexdigest() != TEST_BLOB:
+        raise ValueError("Use the pinned Highway 2 test split with LF line endings.")
+    rows = [(name, int(y)) for name, y in (r.split() for r in data.decode().splitlines())]
+
+    def take(pool, prefix, count):
+        return sorted(pool, key=lambda x: hashlib.sha256((prefix + x[0]).encode()).digest())[:count]
+
+    original = []
+    for label, count in enumerate([44, 24, 59, 1, 21, 34, 39, 19, 15]):
+        original.extend(take((r for r in rows if r[1] == label), "satvuln-b2:", count))
+    remaining = set(rows) - set(original)
+    extra = []
+    for positive in (True, False):
+        extra.extend(take((r for r in remaining if (r[1] >= 4) == positive), "rf-b3-unseen:", 64))
+    return {"original": original, "additional": extra}
+
+
+def power_series(path):
+    if path.stat().st_size != 995456:
+        raise ValueError("Unexpected spectrum size.")
+    raw = path.read_bytes()
+    if not raw.startswith(b"\x93NUMPY\x01\x00v\x00{'descr': '<f8', 'fortran_order': True, 'shape': (512, 243)"):
+        raise ValueError("Expected a 512 by 243 column-major float64 spectrogram.")
+    columns = list(struct.iter_unpack("<512d", raw[128:]))
+    floors = [sorted(c)[int(.35 * 512)] for c in columns]
+    spectra = []
+    for start in range(0, 240, 16):
+        # Average power in linear units before converting back to dB.
+        spectra.append([10 * math.log10(sum(10 ** (v / 10) for v in band) / 16)
+                        for band in zip(*columns[start:start + 16])])
+    return floors, spectra
+
+
+def highway_cases(root, rf, band_review):
+    results = {}
+    for group, rows in selections(root / "test.txt").items():
+        scores = []
+        for name, label in rows:
+            floors, spectra = power_series(root / name)
+            shift = any(rf._floor_change(floors[j:j + 16])["status"] in ("rise", "drop")
+                        for j in range(0, 240, 16))
+            raised = band_review is not None and band_review(spectra)["status"] == "review"
+            scores.append((label >= 4, shift or raised))
+        results[group] = metrics(scores)
+    return results
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--scanner", type=Path, default=Path(__file__).resolve().parents[1],
+                   help="Trusted SatVuln checkout to run")
+    p.add_argument("--iq", type=Path, help="Local samples.npz")
+    p.add_argument("--highway", type=Path, help="Local Highway 2 directory")
+    args = p.parse_args()
+    if not (args.iq or args.highway):
+        p.error("Choose --iq or --highway or both.")
+    sys.path.insert(0, str(args.scanner.resolve(strict=True)))
+    from satvuln import __version__, rf_capture
+    if Path(rf_capture.__file__).resolve() != (args.scanner / "satvuln/rf_capture.py").resolve():
+        p.error("RF module does not belong to the selected checkout.")
+    output = {"version": __version__}
+    if args.iq:
+        output["iq"] = iq_cases(args.iq, rf_capture)
+    if args.highway:
+        band_review = None
+        if (args.scanner / "satvuln/rf_review.py").is_file():
+            from satvuln.rf_review import band_review
+        output["highway"] = highway_cases(args.highway, rf_capture, band_review)
+    print(json.dumps(output, indent=2))
+
+
+if __name__ == "__main__":
+    main()

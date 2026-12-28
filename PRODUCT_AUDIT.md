@@ -1,8 +1,12 @@
-# SatVulnScan Pro 3.1 beta 2 · Product audit
+# SatVulnScan Pro 3.1 beta 3 · Product audit
 
 **Decision | Local pilot with synthetic or approved test data. Hold general availability.**
 
 Initial review on 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db464177fecf4c4b8d98dd137bc`. The review covers product behavior, source code, report handling, the local web service and distribution. This is a code and workflow review. It does not establish detection accuracy, standards compliance or resistance to hostile workloads.
+
+## Beta 3 RF review
+
+The [offline RF comparison](docs/RF_BENCHMARK.md) records both gains and remaining misses. File review now covers bounded ranges instead of a single prefix. The browser sends a compatible reference spectrum back to the loopback server with the IQ request. The reference stays in tab memory between requests. No live devices or targets were used in the comparison.
 
 ## What changed
 

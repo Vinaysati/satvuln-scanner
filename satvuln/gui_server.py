@@ -147,13 +147,17 @@ class AppState:
             dest = self.root / "captures"
             if dest.is_symlink():
                 raise PermissionError("Choose a workspace without a linked captures directory.")
+        reference = body.get("baseline_psd_dbfs")
+        if reference is not None and (source != "file" or not isinstance(reference, list)):
+            raise ValueError("A spectrum reference requires an IQ file.")
         return capture_and_analyze(
             source=source, rf_freq_mhz=float(body.get("rf_freq_mhz", 436.5)),
             lnb_lo_mhz=float(body.get("lnb_lo_mhz", 0)),
             sample_rate_hz=int(body.get("sample_rate_hz", 2048000)),
             gain_db=float(body.get("gain_db", 32)), fft_size=int(body.get("fft_size", 512)),
             rtl_tcp_host="127.0.0.1", rtl_tcp_port=port, iq_file=str(iq) if iq else None,
-            iq_format=fmt, save_dir=dest,
+            iq_format=fmt, save_dir=dest, baseline_psd_dbfs=reference,
+            sample_offset=body.get("sample_offset", 0),
         )
 
 

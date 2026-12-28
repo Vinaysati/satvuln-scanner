@@ -185,3 +185,15 @@ test('RF reference is session-local and pauses on incompatible settings',()=>{
   }
   assert.equal(call("referenceView({source:'rtl_sdr'})"),'');
 });
+
+test('IQ file results distinguish partial coverage from a short GPS input',()=>{
+  const {call}=controller(true);
+  const view=call(`fileSummary({coverage:{start:0,end:8192,blocks:1,display_start:0,total:16384,next_offset:8192},
+    samples_analyzed:8192,gps_l1:{status:'insufficient'},repetition:{tested:1,flagged:0},
+    band_review:{status:'insufficient'},reference_contrast_db:0})`);
+  assert.match(view,/Partial file/);
+  assert.match(view,/Start at sample to 8192/);
+  assert.match(view,/Need at least 10 ms/);
+  assert.match(view,/0 dB/);
+  assert.equal(call('fileSummary({})'),'');
+});

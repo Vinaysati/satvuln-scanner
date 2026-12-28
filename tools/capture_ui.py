@@ -5,6 +5,7 @@ loopback server and never opens the operator's workspace, reports or devices.
 """
 from __future__ import annotations
 
+import random
 import sys
 import tempfile
 import threading
@@ -81,6 +82,23 @@ def capture(url: str, output: Path):
         page.locator('[data-do="clearReference"]').click()
         expect(page.locator('#comparison-note')).to_contain_text("Compare the next snapshot")
 
+        page.locator("#source").select_option("file")
+        page.locator("#preset").select_option(label="GPS L1 · Offline IQ review")
+        page.locator('[name="iq_file"]').fill("trial.cs8")
+        page.locator('[name="iq_format"]').select_option("cs8")
+        page.locator("#capture").click()
+        expect(page.locator("#spectrum")).to_contain_text("Full file · 16384 of 16384 samples")
+        expect(page.locator("#spectrum")).to_contain_text("Need at least 10 ms")
+        page.locator('[data-do="setReference"]').click()
+        page.locator('[name="sample_offset"]').fill("8192")
+        with page.expect_response("**/api/rf/capture") as response:
+            page.locator("#capture").click()
+        assert response.value.ok
+        assert response.value.json()["baseline_diff"] is not None
+        expect(page.locator("#spectrum")).to_contain_text("Partial file")
+        expect(page.locator("#spectrum")).to_contain_text("Maximum adjacent-band change")
+        print("Archived IQ coverage, short input and reference checks passed.")
+
         page.locator('nav [data-go="overview"]').click()
         page.set_viewport_size({"width": 390, "height": 844})
         expect(page.locator("h1")).to_be_visible()
@@ -92,6 +110,8 @@ def capture(url: str, output: Path):
 
 def main():
     with tempfile.TemporaryDirectory() as folder:
+        rng = random.Random(812)
+        Path(folder, "trial.cs8").write_bytes(bytes(int(rng.gauss(0, 12)) % 256 for _ in range(32768)))
         server, _ = create_server(port=0, workspace=folder)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()

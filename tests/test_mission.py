@@ -180,7 +180,19 @@ class MissionTests(unittest.TestCase):
         iq.write_bytes(b"\x80\x80" * 20000)
         with patch.object(Path, "read_bytes", side_effect=AssertionError("unbounded read")):
             result = capture_and_analyze(source="file", iq_file=str(iq))
-        self.assertEqual(result["samples_analyzed"], 8192)
+        self.assertEqual(result["samples_analyzed"], 20000)
+        self.assertTrue(result["coverage"]["complete"])
+        params = {"source": "file", "iq_file": str(iq), "sample_offset": 8192}
+        status, result, _ = self.request("/api/rf/capture", params)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["samples_analyzed"], 11808)
+        for reference in ("bad", [0], [True] * 512):
+            params["baseline_psd_dbfs"] = reference
+            self.assertEqual(self.request("/api/rf/capture", params)[0], 400)
+        params["baseline_psd_dbfs"] = result["psd_dbfs"]
+        status, diff, _ = self.request("/api/rf/capture", params)
+        self.assertEqual(status, 200)
+        self.assertEqual(diff["baseline_diff"]["delta_noise_floor_db"], 0)
 
     def test_portable_has_no_session_secret_or_external_assets(self):
         result = write_portable(self.root / "offline.html").read_text(encoding="utf-8")

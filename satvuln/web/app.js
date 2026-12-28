@@ -407,7 +407,9 @@ function radio(){
        <pre>python3 -m satvuln gui</pre>`:`<form id="rf-form">
       <label>Input<select id="source" name="source"><option value="demo">Synthetic demo</option><option value="file">IQ file</option>
       <option value="rtl_sdr">RTL-SDR USB</option><option value="rtl_tcp">Local rtl_tcp</option></select></label>
-      <div id="iq-fields" hidden><label>IQ file in workspace<input name="iq_file"></label><label>Format<select name="iq_format">${options(['cu8','cs8','cs16','cf32'])}</select></label></div>
+      <div id="iq-fields" hidden><label>IQ file in workspace<input name="iq_file"></label><label>Format<select name="iq_format">${options(['cu8','cs8','cs16','cf32'])}</select></label>
+        <label>Start at sample<input type="number" name="sample_offset" step="1" min="0" value="0"></label>
+        <small>Use the recording’s actual center and sample rate. GPS L1 review needs 10 ms of centered IQ.</small></div>
       <div id="tcp-fields" hidden><label>Local port<input type="number" min="1" max="65535" name="rtl_tcp_port" value="1234"></label></div>
       <label>Preset<select id="preset">${boot.presets.map((p,i)=>`<option value="${i}" ${p.id==='uhf_cubesat'?'selected':''}>${e(p.name)}</option>`).join('')}</select></label>
       <div class="two"><label>RF (MHz)<input type="number" required step="any" name="rf_freq_mhz" min="0.001"></label>
@@ -436,6 +438,7 @@ function radio(){
   function source(){
     const src=$('#source').value;
     $('#tcp-fields').hidden=src!=='rtl_tcp';$('#iq-fields').hidden=src!=='file';
+    $('#sweep').hidden=src==='file';form.elements.sample_offset.disabled=src!=='file';
     $('#save-option').hidden=src!=='demo';form.elements.save_iq.checked=false;
     $('#rx-note').textContent=src==='rtl_sdr'?'USB snapshots write IQ files to captures.':src==='rtl_tcp'?'Uses a receiver at 127.0.0.1.':'';
   }
@@ -462,12 +465,37 @@ function stopSweep(){
 async function capture(form){
   if(rfBusy)return;
   const data=Object.fromEntries(new FormData(form));data.save_iq=!!data.save_iq;
+  if(data.source==='file'){
+    data.sample_offset=Number(data.sample_offset);
+    const settings={...data,center_rf_mhz:+data.rf_freq_mhz,sample_rate_hz:+data.sample_rate_hz,
+      fft_size:+data.fft_size,lnb_lo_mhz:+data.lnb_lo_mhz,gain_db:+data.gain_db};
+    if(rfReference && referenceKey(rfReference)===referenceKey(settings))data.baseline_psd_dbfs=rfReference.psd_dbfs;
+  }
   const btn=$('#capture');btn.disabled=true;rfBusy=true;
+  const label=btn.innerHTML;
+  if(data.source==='file')btn.textContent='Analyzing file…';
   try{
     const result=await api('rf/capture',data);
     if(form.isConnected){latestRf=result;plot(result);}
   }catch(err){stopSweep();fail(err);}
-  finally{btn.disabled=false;rfBusy=false;}
+  finally{btn.innerHTML=label;btn.disabled=false;rfBusy=false;}
+}
+function fileSummary(r){
+  const c=r.coverage;
+  if(!c)return '';
+  const gps=r.gps_l1;
+  const status={'insufficient':'Need at least 10 ms','inconclusive':'Too few acquired codes',
+    'review':'Multiple peaks · review required','no-pattern':'No matching pattern',
+    'unsupported-rate':'Unsupported sample rate'};
+  const gpsText=gps.status==='not-applicable'?'':`<small>GPS L1 · ${e(status[gps.status]||'Unavailable')}${
+    gps.samples?` · ${e(gps.multiple)} of ${e(gps.acquired)} codes with multiple peaks in the first 10 ms`:''}</small>
+    <small>Repetition · ${e(r.repetition.flagged)} of ${e(r.repetition.tested)} blocks flagged · Band check · ${e(r.band_review.status)}</small>`;
+  return `<div class="floor-check" data-floor="${c.complete?'no-shift':'partial'}">
+    <b>${c.complete?'Full file':'Partial file'} · ${e(r.samples_analyzed)} of ${e(c.total)} samples</b>
+    <small>Samples ${e(c.start)}–${e(c.end-1)} · ${e(c.blocks)} blocks · Displayed spectrum starts at ${e(c.display_start)}</small>
+    ${gpsText}${r.reference_contrast_db==null?'':`<small>Maximum adjacent-band change vs reference · ${e(r.reference_contrast_db)} dB</small>`}
+    ${c.next_offset==null?'':`<small>To continue, set Start at sample to ${e(c.next_offset)} and capture again.</small>`}
+    </div>`;
 }
 function floorSummary(change) {
   if(!change)return '';
@@ -509,14 +537,14 @@ function plot(r){
   const key=[r.source,r.mode_label,r.center_rf_mhz,r.sample_rate_hz,r.fft_size,r.lnb_lo_mhz,r.gain_db].join('/');
   box.innerHTML=`<h2>Spectrum</h2><p class="mono">${e(r.mode_label)} · ${e(r.timestamp_utc)}</p>
     <div class="facts"><span>Peak ${r.peak_freq_mhz} MHz</span><span>SNR ${r.peak_snr_db} dB</span><span>Floor ${r.noise_floor_dbfs} dBFS</span></div>
-    ${floorSummary(r.floor_change)}
+    ${fileSummary(r)}${floorSummary(r.floor_change)}
     <div id="reference-box">${referenceView(r)}</div>
     <canvas id="plot" width="960" height="290" aria-label="Signal power by frequency"></canvas>
     <h2>Waterfall</h2><small>One row per snapshot, newest at the top</small>
     <canvas id="water" width="960" height="116" aria-label="Recent snapshots"></canvas>
     <div class="facts"><span>Flatness ${e(r.spectral_flatness)}</span><span>Excess kurtosis ${e(r.spectral_kurtosis)}</span><span>Noise spread ${e(r.noise_sigma_db)} dB</span></div>
     <h2>Carrier peaks</h2><div class="peaks">${r.peaks.map(p=>`<div><b>${p.freq_mhz} MHz</b>${p.power_dbfs} dBFS <span>${p.snr_db} dB SNR</span></div>`).join('')||empty('No peaks in this snapshot.')}</div>
-    ${r.anomalies.map(a=>`<p>${e(a.title)} · ${e(a.detail)}</p>`).join('')}
+    ${r.anomalies.map(a=>`<p><b>${e(a.title)}</b> · ${e(a.detail)}${a.blocks?`<br><small>${e(a.blocks)} block(s) · First at sample ${e(a.first_sample)}</small>`:''}</p>`).join('')}
     ${r.saved_iq_path?`<p>Saved to ${e(r.saved_iq_path)}</p>`:''}`;
   const ctx=$('#plot').getContext('2d'), wf=$('#water'),wc=wf.getContext('2d');wf.dataset.key=key;
   if(old?.dataset.key===key)wc.drawImage(old,0,6);
