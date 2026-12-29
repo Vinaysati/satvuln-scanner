@@ -6,6 +6,7 @@ on:
     branches: [main, rf/fiot-beta7]
     paths:
       - tools/rf_benchmark.py
+      - satvuln/spectrogram.py
       - .github/workflows/rf-replay.yml
 
 permissions:
