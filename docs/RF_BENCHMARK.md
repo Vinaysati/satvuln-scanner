@@ -1,4 +1,33 @@
-# RF comparison · 28 December 2026
+# RF comparison · 29 December 2026
+
+## Beta 4 against [beta 3](https://github.com/Vinaysati/satvuln-scanner/commit/d45332898010884d23230bab2f6c95cfb11828a5)
+
+The same labels and decision units were used for both versions. A notice of any severity counts as a positive prediction. Scores measure offline signal screening. They do not establish cause, spacecraft vulnerabilities or product-wide accuracy.
+
+| Input | True positives | Misses | False alarms | Accuracy | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LINKS · 96 windows | 72 → 72 | 0 → 0 | 0 → 0 of 24 | 100% → 100% | 100% → 100% |
+| Tampere SS-33 · 24 short windows | 0 → 0 | 12 → 12 | 0 → 0 of 12 | 50% → 50% | 0% → 0% |
+| Highway 2 · 256 files | 76 → 79 | 52 → 49 | 2 → 2 of 128 | 78.91% → 80.08% | 59.38% → 61.72% |
+| Highway 2 · 128 additional files | 39 → 41 | 25 → 23 | 0 → 0 of 64 | 80.47% → 82.03% | 60.94% → 64.06% |
+
+Across both outdoor splits, 120 of 192 affected files raised a notice, up from 115. Both versions flagged 2 of 192 clean files. All 52 affected files in classes 7 and 8 were missed again. The original split informed development. The additional split has distinct files from the same campaign and has been evaluated before. Neither establishes performance at a new site.
+
+The secondary band check looks for a plateau in the temporal median of gain-centered spectra using a finer frequency grid and two shoulders. It requires at least eight complete blocks. The existing block vote remains active. Local outdoor replay used the stored floor series and block powers for all 384 selected measurements, cross-checked against the pinned split and saved source IDs. The GitHub replay rebuilds those inputs from the public spectrograms. The benchmark exercises only the spectral components on Highway 2.
+
+The IQ replay used the pinned archive. The 121 additional clean windows produced zero notices in both modes. GPS screening needs 10 ms, so the 0.8192 ms SS-33 windows remain insufficient and count as misses when affected. Both versions flagged the whole 10 ms affected excerpt and left the paired pre-event excerpt clear. These two excerpts are too few for an accuracy estimate.
+
+### Replay beta 3 and beta 4
+
+Run from the beta 4 checkout with the local datasets described below. Use separate processes so each imports the intended scanner. The comparison checks missed cases, false alarms, class counts and whole-clip coverage.
+
+```sh
+git worktree add --detach ../satvuln-beta3 d45332898010884d23230bab2f6c95cfb11828a5
+python3 tools/rf_benchmark.py --scanner ../satvuln-beta3 --iq samples.npz --highway ./fiot_highway2 > before.json
+python3 tools/rf_benchmark.py --compare before.json --iq samples.npz --highway ./fiot_highway2 > after.json
+```
+
+## Historical comparison · 28 December 2026
 
 SatVulnScan Pro 3.1 beta 3 compared with [beta 2 at 0794857](https://github.com/Vinaysati/satvuln-scanner/commit/0794857093e28785872c939c7f846b9c1a09e19f). This offline test measures whether the operator sees an RF notice. It cannot establish a spacecraft vulnerability, a malicious cause or a field-wide accuracy rate.
 
@@ -40,7 +69,7 @@ A separate draw of **128 additional files** excluded all original file IDs and u
 
 The passive GPS screen uses the public civilian code assignments in [IS-GPS-200N, Table 3-Ia](https://www.gps.gov/sites/default/files/2025-07/IS-GPS-200N.pdf). See also the multiple-peak monitor discussion in the [DHS Resilient PNT Reference Architecture](https://www.dhs.gov/sites/default/files/2022-06/22_0609_st_resilient_pnt_ra.pdf). The screening thresholds are project heuristics. Independent, longer sessions with time-aligned labels are needed to measure event recall and false alarms per hour.
 
-## Rerun
+## Historical rerun (use the beta 3 checkout)
 
 Use the pinned excerpts above and a local Highway 2 directory containing test.txt and the selected data files. No network client is required by the benchmark script. Its output includes both matched-window counts and whole-clip notices. Omit either input for a separate run.
 

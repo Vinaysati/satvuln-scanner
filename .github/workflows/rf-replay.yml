@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 0794857093e28785872c939c7f846b9c1a09e19f
+          ref: d45332898010884d23230bab2f6c95cfb11828a5
           path: previous
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -73,9 +73,10 @@ jobs:
           INPUT_KIND: ${{ matrix.input }}
         run: |
           python tools/rf_benchmark.py --scanner previous "--$INPUT_KIND" "$INPUT_PATH" | tee before.json
-          python tools/rf_benchmark.py "--$INPUT_KIND" "$INPUT_PATH" | tee after.json
+          python tools/rf_benchmark.py --compare before.json "--$INPUT_KIND" "$INPUT_PATH" | tee after.json
         shell: bash
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: rf-scores-${{ matrix.input }}
           path: |

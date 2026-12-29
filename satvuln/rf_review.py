@@ -40,13 +40,36 @@ def _bands(db):
     return [median(db[i * width:(i + 1) * width]) for i in range(2, 14)]
 
 
+def _pooled_contrast(spectra):
+    """Estimate a persistent plateau on a finer frequency grid.
+
+    Center each block before temporal pooling so gain changes do not shift
+    the estimate. Skip one sub-band on either side for transition regions.
+    """
+    centered = []
+    for db in spectra:
+        center = median(db)
+        centered.append([x - center for x in db])
+    profile = [median(column) for column in zip(*centered)]
+    width = len(profile) // 32
+    bands = [median(profile[i*width:(i+1)*width]) for i in range(4, 28)]
+    best = 0.0
+    for size in range(3, 11):
+        for left in range(4, len(bands) - size - 3):
+            right = left + size
+            shoulder = max(median(bands[left-4:left-1]), median(bands[right+1:right+4]))
+            core = sorted(bands[left:right])[size // 4]
+            best = max(best, core - shoulder)
+    return best
+
+
 def band_review(spectra):
     """Check for a persistent raised interval with two lower shoulders."""
     if len(spectra) < 3:
         return {"status": "insufficient", "blocks": len(spectra)}
     votes = Counter()
     for db in spectra:
-        if len(db) < 64 or len(db) % 16 or not all(isfinite(x) for x in db):
+        if len(db) != len(spectra[0]) or len(db) < 64 or len(db) % 16 or not all(isfinite(x) for x in db):
             raise ValueError("Invalid power spectrum.")
         bands = _bands(db)
         # A single narrow line or a sloping passband should not qualify.
@@ -57,8 +80,15 @@ def band_review(spectra):
                 if core - shoulder >= 4.0:
                     votes[start, end] += 1
     count = max(votes.values(), default=0)
-    return {"status": "review" if count >= ceil(len(spectra) * 2 / 3) else "no-pattern",
-            "blocks": len(spectra), "support": count}
+    pooled = _pooled_contrast(spectra) if len(spectra) >= 8 and len(spectra[0]) % 32 == 0 else None
+    method = None
+    if count >= ceil(len(spectra) * 2 / 3):
+        method = "block-vote"
+    elif pooled is not None and pooled >= 5.5:
+        method = "pooled-contrast"
+    return {"status": "review" if method else "no-pattern", "method": method,
+            "blocks": len(spectra), "support": count,
+            "pooled_db": round(pooled, 3) if pooled is not None else None}
 
 
 def _shape_change(db, reference):
@@ -156,9 +186,11 @@ def review_file(path, fmt, center, rate, fft_size, reference, offset):
                                      "Verify with independent timing and receiver observations.")
     band = band_review(spectra) if l1 else {"status": "not-applicable"}
     if band["status"] == "review":
+        reason = (f"Median spectrum contrast {band['pooled_db']} dB over {band['blocks']} blocks."
+                  if band["method"] == "pooled-contrast"
+                  else f"Elevated in {band['support']} of {band['blocks']} full blocks.")
         notices["band"] = dict(severity="MEDIUM", title="Persistent raised band in L1 recording",
-                               detail=f"Elevated in {band['support']} of {band['blocks']} full blocks. "
-                                      "Check the receiver passband and expected emissions.")
+                               detail=reason + " Check the receiver passband and expected emissions.")
     tested = [r for r in repeats if "peak" in r]
     coverage = dict(total=total, start=offset, end=offset + count, blocks=number,
                     complete=(offset == 0 and count == total), display_start=view_start,

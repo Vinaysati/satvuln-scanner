@@ -60,7 +60,7 @@ def render_console_report(
     )
 
     rating_color = result.risk_rating if result.risk_rating in COLORS else "OK"
-    if result.risk_rating == "MODERATE":
+    if result.risk_rating in ("PARTIAL", "MODERATE"):
         rating_color = "MEDIUM"
     lines.append("")
     if result.risk_rating == "UNASSESSED":

@@ -81,7 +81,9 @@ def render_sarif_report(result: ScanResult) -> str:
                 },
                 "invocations": [
                     {
-                        "executionSuccessful": result.risk_rating != "UNASSESSED" and not result.metadata.captures_unassessed,
+                        "executionSuccessful": result.risk_rating not in ("UNASSESSED", "PARTIAL")
+                                               and not (result.metadata.files_unassessed or result.metadata.files_partial
+                                                        or result.metadata.captures_unassessed),
                         "endTimeUtc": result.metadata.scan_time_utc,
                     }
                 ],
@@ -89,6 +91,8 @@ def render_sarif_report(result: ScanResult) -> str:
                     "min_severity": result.metadata.min_severity,
                     "files_skipped": result.metadata.files_skipped,
                     "captures_unassessed": result.metadata.captures_unassessed,
+                    "files_unassessed": result.metadata.files_unassessed,
+                    "findings_hidden": result.metadata.findings_hidden,
                     "files_partial": result.metadata.files_partial,
                     "synthetic": result.metadata.synthetic,
                     "risk_score": result.risk_score,

@@ -232,3 +232,26 @@ summary .severity{margin:0 8px}
 .floor-check:not([data-floor="no-shift"]){border-color:#f7bf72}
 .rf-reference{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0 16px}
 .rf-reference small{color:#b7cbd9;flex:1 1 220px}
+
+/* Mission segments */
+.segment-intro{color:var(--soft);max-width:78ch}
+.segments-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:24px 0}
+.segments-grid .segment{margin:0;padding:0 20px 20px;display:flex;flex-direction:column}
+.segment-art{margin:0 -20px 21px;position:relative;color:var(--mint);background:radial-gradient(ellipse at 50% 105%,#184361,#0b1828 75%);border-bottom:1px solid #28425a}
+.segment-art b{position:absolute;left:16px;top:12px;font:600 14px var(--mono)}
+.segment-art svg{width:100%;display:block;height:126px}
+.segment:nth-child(2) .segment-art{color:#72cafa}
+.segment:nth-child(3) .segment-art{color:#a9b6ff}
+.segment h2{font-size:23px;letter-spacing:-.04em}
+.segment p{color:var(--soft);margin:4px 0}
+.segment>small{margin:4px 0 16px;color:var(--quiet)}
+.control-row{display:flex;text-align:left;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid var(--border);padding:12px 0;font-size:14px;font-weight:550}
+.control-row small{display:block;color:var(--quiet);font-size:12px;font-weight:400;margin-top:3px}
+.control-row svg{color:var(--quiet);flex:none}
+.control-row [data-outcome="Reviewed"]{color:var(--mint)}
+.control-row [data-outcome="Gap reported"],.control-row [data-outcome="Reconcile findings"],.PARTIAL{color:#ffc670}
+.segment .actions{margin-top:auto;padding-top:17px;flex-wrap:wrap}
+#control-form{margin-bottom:26px}
+@media(max-width:1260px){.bar nav{gap:16px}.bar{gap:21px}.bar .mode{display:none}}
+@media(max-width:960px){.segments-grid{grid-template-columns:1fr}.segment-art svg{height:100px}}
+@media(max-width:930px){.bar{gap:0}.bar .mode{display:flex}}

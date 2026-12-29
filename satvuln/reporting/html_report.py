@@ -142,6 +142,8 @@ def render_html_report(result: ScanResult) -> str:
     </div>
     <div class="sub" style="text-align:right">
       <div>{"Synthetic exercise" if result.metadata.synthetic else "Local assessment"} &bull; Minimum severity {html.escape(result.metadata.min_severity)}</div>
+      <div>Hidden findings included in risk · {result.metadata.findings_hidden}</div>
+      {'<div role="alert">PARTIAL coverage · risk reflects available evidence only</div>' if result.metadata.files_partial or result.metadata.files_unassessed else ""}
       <div>Skipped {result.metadata.files_skipped} &bull; Partial {result.metadata.files_partial}</div>
       <div><strong>Target:</strong> {target}</div>
       {f'<div role="alert">Incomplete coverage · {result.metadata.captures_unassessed} captures unassessed</div>' if result.metadata.captures_unassessed else ""}

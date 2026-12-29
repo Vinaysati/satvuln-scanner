@@ -21,7 +21,7 @@ from satvuln.scanners.ground_segment import (
 from satvuln.scanners.pcap_audit import PCAP_EXTENSIONS, scan_pcap_file
 from satvuln.scanners.protocol_audit import PROTOCOL_EXTENSIONS, scan_protocol_file
 from satvuln.scanners.rf_config_audit import RF_EXTENSIONS, scan_rf_config
-from satvuln.scanners.supply_chain import extract_components_from_file, scan_supply_chain_file
+from satvuln.scanners.supply_chain import extract_components_from_file, read_manifest, scan_supply_chain_file
 from satvuln.sparta import enrich_finding
 
 ALL_MODULES = ("protocol", "pcap", "firmware", "ground", "rf", "supply_chain", "fsw_sast")
@@ -148,10 +148,24 @@ def run_scan(
             suffix = file_path.suffix.lower()
             name_low = file_path.name.lower()
             file_bytes = 0
+            partial = False
+            manifest = None
+            if suffix == ".json" and "supply_chain" in enabled:
+                try:
+                    manifest = read_manifest(file_path)
+                except (OSError, ValueError, RecursionError):
+                    # Generic text readers must not mask a failed structured parse.
+                    metadata.files_unassessed += 1
+                    metadata.files_skipped += 1
+                    if metadata.files_unassessed <= 10:
+                        metadata.notes.append(f"Unassessed JSON or inventory · {file_path.name!r}.")
+                    continue
 
             if "protocol" in enabled and (suffix in PROTOCOL_EXTENSIONS):
                 f_list, b = scan_protocol_file(file_path)
                 all_findings.extend(f_list)
+                if b:
+                    metadata.module_files["protocol"] = metadata.module_files.get("protocol", 0) + 1
                 file_bytes = max(file_bytes, b)
 
             if "pcap" in enabled and (suffix in PCAP_EXTENSIONS):
@@ -159,26 +173,42 @@ def run_scan(
                 if not b:
                     metadata.captures_unassessed += 1
                 all_findings.extend(f_list)
+                if b:
+                    metadata.module_files["pcap"] = metadata.module_files.get("pcap", 0) + 1
                 file_bytes = max(file_bytes, b)
 
             if "firmware" in enabled and (suffix in FIRMWARE_EXTENSIONS):
                 f_list, b = scan_firmware_file(file_path)
                 all_findings.extend(f_list)
+                if b:
+                    metadata.module_files["firmware"] = metadata.module_files.get("firmware", 0) + 1
+                    partial = b < file_path.stat().st_size
                 file_bytes = max(file_bytes, b)
 
             if "ground" in enabled and (suffix in CONFIG_EXTENSIONS):
                 f_list, b = scan_ground_config(file_path)
                 all_findings.extend(f_list)
+                if b:
+                    metadata.module_files["ground"] = metadata.module_files.get("ground", 0) + 1
                 file_bytes = max(file_bytes, b)
 
             if "rf" in enabled and (suffix in RF_EXTENSIONS):
                 f_list, b = scan_rf_config(file_path)
                 all_findings.extend(f_list)
+                if b:
+                    metadata.module_files["rf"] = metadata.module_files.get("rf", 0) + 1
                 file_bytes = max(file_bytes, b)
 
             if "fsw_sast" in enabled and (suffix in SAST_EXTENSIONS):
                 f_list, b = scan_fsw_source(file_path)
+                if not b:
+                    metadata.files_unassessed += 1
+                    if metadata.files_unassessed <= 10:
+                        metadata.notes.append(f"Source unreadable, empty or unparseable · {file_path.name!r}.")
                 all_findings.extend(f_list)
+                if b:
+                    metadata.module_files["fsw_sast"] = metadata.module_files.get("fsw_sast", 0) + 1
+                    partial = b < file_path.stat().st_size
                 file_bytes = max(file_bytes, b)
 
             if "supply_chain" in enabled and (
@@ -186,8 +216,10 @@ def run_scan(
                 or name_low.startswith("requirements")
                 or name_low == "cmakelists.txt"
             ):
-                f_list, b = scan_supply_chain_file(file_path)
+                f_list, b = scan_supply_chain_file(file_path, manifest=manifest)
                 all_findings.extend(f_list)
+                if b:
+                    metadata.module_files["supply_chain"] = metadata.module_files.get("supply_chain", 0) + 1
                 file_bytes = max(file_bytes, b)
                 if live_cve:
                     for comp_name, ver, _ in extract_components_from_file(file_path):
@@ -196,11 +228,12 @@ def run_scan(
             if file_bytes > 0:
                 metadata.files_inspected += 1
                 metadata.bytes_inspected += file_bytes
-                if suffix in FIRMWARE_EXTENSIONS and "firmware" in enabled and file_bytes < file_path.stat().st_size:
+                if partial:
                     metadata.files_partial += 1
             else:
                 metadata.files_skipped += 1
 
+        metadata.files_unassessed += metadata.captures_unassessed
         if metadata.files_skipped:
             metadata.notes.append(f"Skipped or unassessed files · {metadata.files_skipped}.")
         if metadata.captures_unassessed:
@@ -209,7 +242,7 @@ def run_scan(
                 "unsupported or over-limit capture. No usable payload was assessed for those files."
             )
         if metadata.files_partial:
-            metadata.notes.append(f"{metadata.files_partial} firmware files had only a prefix inspected.")
+            metadata.notes.append(f"{metadata.files_partial} files had only a prefix inspected. Check source and firmware limits.")
         if not metadata.files_inspected:
             metadata.notes.append("No local file content was inspected. Check your scope and selected modules.")
 
@@ -234,9 +267,21 @@ def run_scan(
             metadata.modules_executed.append("ground_live")
         all_findings.extend(audit_authorized_endpoint(live_host, ports=live_ports))
 
-    filtered = [f for f in all_findings if f.severity.rank >= min_severity.rank]
-    metadata.duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
-    result = finalize_result(metadata, filtered)
-    if not metadata.files_inspected and not result.findings and not live_host:
+    result = finalize_result(metadata, all_findings)
+    if min_severity != Severity.INFO:
+        visible = [f for f in result.findings if f.severity.rank >= min_severity.rank]
+        metadata.findings_hidden = len(result.findings) - len(visible)
+        if metadata.findings_hidden:
+            metadata.notes.append(f"Risk includes {metadata.findings_hidden} findings below the display threshold.")
+            result.findings = visible
+            result.severity_counts = {s.value: sum(f.severity == s for f in visible) for s in Severity}
+            result.category_counts = dict(Counter(f.category for f in visible).most_common())
+            result.module_counts = dict(Counter(f.module for f in visible).most_common())
+    if not metadata.files_inspected and not all_findings and not live_host:
         result.risk_rating = "UNASSESSED"
+    elif metadata.files_partial or metadata.files_unassessed:
+        metadata.notes.append("PARTIAL coverage. Risk reflects available evidence only.")
+        if result.risk_rating == "MINIMAL":
+            result.risk_rating = "PARTIAL"
+    metadata.duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
     return result

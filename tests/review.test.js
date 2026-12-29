@@ -197,3 +197,35 @@ test('IQ file results distinguish partial coverage from a short GPS input',()=>{
   assert.match(view,/0 dB/);
   assert.equal(call('fileSummary({})'),'');
 });
+
+test('segment controls keep manual evidence separate from findings and risk',()=>{
+  const r=lab(), raw=JSON.stringify(r.report);
+  assert.equal(new Set(R.controls.map(c=>c[0])).size,15);
+  const control=R.controls.find(c=>c[0]==='api');
+  const record={reference:'External report 19',answers:['Yes','Yes'],note:'Restricted lab notes'};
+  assert.equal(R.assessment(r,control).decision,'No evidence');
+  r.evidence.set('api',record);
+  assert.equal(R.assessment(r,control).decision,'Reconcile findings');
+  record.answers[0]='No';
+  assert.equal(R.assessment(r,control).decision,'Gap reported');
+  assert.equal(JSON.stringify(r.report),raw);
+  const saved=JSON.parse(R.serialize(r));
+  assert.deepEqual(R.parse(saved).evidence.get('api'),record);
+  assert.doesNotMatch(R.brief(r),/External report|Restricted lab/);
+  assert.match(R.brief(r),/Ground · 1 of 5 records · 1 reported gaps/);
+  saved.evidence[0].answers[0]='pass';
+  assert.throws(()=>R.parse(saved),/valid SatVulnScan/);
+});
+test('segment panels support combined or independent local scans and offline review',()=>{
+  for(const local of [true,false]){
+    const {call,slot}=controller(local);
+    call("go('segments')");
+    const html=slot('#view').innerHTML;
+    assert.equal(html.match(/data-control=/g).length,15);
+    assert.equal((html.match(/data-segment=/g)||[]).length,local?3:0);
+    if(local){
+      call('scanDialog(Review.segments[0].modules)');
+      assert.equal(slot('#modal').innerHTML.match(/name="modules" checked/g).length,2);
+    }
+  }
+});

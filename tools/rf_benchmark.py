@@ -102,14 +102,50 @@ def highway_cases(root, rf, band_review):
     results = {}
     for group, rows in selections(root / "test.txt").items():
         scores = []
+        classes = {}
         for name, label in rows:
             floors, spectra = power_series(root / name)
             shift = any(rf._floor_change(floors[j:j + 16])["status"] in ("rise", "drop")
                         for j in range(0, 240, 16))
             raised = band_review is not None and band_review(spectra)["status"] == "review"
-            scores.append((label >= 4, shift or raised))
-        results[group] = metrics(scores)
+            prediction = shift or raised
+            scores.append((label >= 4, prediction))
+            tally = classes.setdefault(str(label), {"samples": 0, "notices": 0})
+            tally["samples"] += 1
+            tally["notices"] += int(prediction)
+        results[group] = dict(metrics(scores), classes=classes)
     return results
+
+
+def check_replay(before, after):
+    """Reject coverage loss and extra misses or false alarms on a fixed split."""
+    def groups(data):
+        checks = {}
+        if "iq" in data:
+            checks.update(data["iq"]["windows"])
+        checks.update(data.get("highway", {}))
+        return checks
+
+    base, updated = groups(before), groups(after)
+    if not base or base.keys() != updated.keys():
+        raise ValueError("Replay groups differ")
+    for key, old in base.items():
+        new = updated[key]
+        for hit, error in (("tp", "fn"), ("tn", "fp")):
+            if new[hit] + new[error] != old[hit] + old[error] or new[error] > old[error]:
+                raise ValueError(f"{key} coverage or {error} regression")
+        for label, row in old.get("classes", {}).items():
+            current = new["classes"][label]
+            delta = current["notices"] - row["notices"]
+            if current["samples"] != row["samples"] or (delta < 0 if int(label) >= 4 else delta > 0):
+                raise ValueError(f"{key} class {label} regression")
+    if "iq" in before:
+        for name, clip in before["iq"]["whole_clips"].items():
+            current = after["iq"]["whole_clips"][name]
+            expected = name.startswith("jam_") or name == "spoof_during"
+            if current["analyzed"] < clip["analyzed"] or (
+                    bool(clip["notices"]) == expected and bool(current["notices"]) != expected):
+                raise ValueError(f"{name} clip coverage or notice regression")
 
 
 def main():
@@ -118,6 +154,7 @@ def main():
                    help="Trusted SatVuln checkout to run")
     p.add_argument("--iq", type=Path, help="Local samples.npz")
     p.add_argument("--highway", type=Path, help="Local Highway 2 directory")
+    p.add_argument("--compare", type=Path, help="Fail on regressions against a matching benchmark JSON")
     args = p.parse_args()
     if not (args.iq or args.highway):
         p.error("Choose --iq or --highway or both.")
@@ -134,6 +171,8 @@ def main():
             from satvuln.rf_review import band_review
         output["highway"] = highway_cases(args.highway, rf_capture, band_review)
     print(json.dumps(output, indent=2))
+    if args.compare:
+        check_replay(json.loads(args.compare.read_text(encoding="utf-8")), output)
 
 
 if __name__ == "__main__":

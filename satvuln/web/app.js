@@ -89,7 +89,7 @@ function go(next,initial={}) {
   $('#nav-count').textContent=run().report.findings.length;
   document.title=`${cap(route)} · SatVulnScan`;
   view.className='shell '+next;
-  ({overview,findings,history:historyPage,rf:radio,library,system:diagnostics})[route]();
+  ({overview,segments,findings,history:historyPage,rf:radio,library,system:diagnostics})[route]();
   window.scrollTo(0,0);
 }
 function header(title,subtitle,actions=''){
@@ -121,6 +121,65 @@ function donut(count,n){
     <g transform="rotate(-90 74 74)">${segments}</g>
     <text x="74" y="79" class="number" text-anchor="middle">${n}</text>
     <text x="74" y="97" class="unit" text-anchor="middle">TOTAL</text></svg>`;
+}
+function segmentArt(i){
+  const shapes=[
+    '<g transform="rotate(-25 160 52)"><path d="M63 35h61v34H63zM196 35h61v34h-61zM83 35v34m20-34v34m113-34v34m20-34v34M63 52h74m46 0h74"/><rect x="137" y="29" width="46" height="46" rx="5" fill="#163348"/><path d="M145 29v46m30-46v46M160 29V14m-8 0h16M148 75q12 24 24 0"/></g>',
+    '<path d="M148 96h60m-48 0 18-33 18 33M132 43q-2 56 64 29zM132 43l42-9 22 38M159 55l15-21M108 40q13-27 40-29M119 44q9-20 30-24M130 47q6-14 21-19"/><circle cx="174" cy="34" r="3" fill="currentColor"/>',
+    '<rect x="78" y="26" width="164" height="56" rx="4"/><path d="M144 82v12h32V82m-44 12h56M88 40h31m-31 8h23m-23 8h29m-29 8h17m96-8h7l6-19 6 29 4-10h9M128 26v56m64-56v56"/><circle cx="160" cy="54" r="21"/><ellipse cx="160" cy="54" rx="10" ry="21"/><path d="M139 54h42m-38-12h34m-34 24h34"/>'
+  ];
+  return `<svg viewBox="0 0 320 112" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+    <path d="M0 110Q160 65 320 110" opacity=".32"/><path d="M0 115Q160 70 320 115" opacity=".14"/>
+    <path d="M18 62h3m37-41h3m202 62h3m26-54h3m-64-16h2M54 80h2" opacity=".7"/>${shapes[i]}</svg>`;
+}
+function segments(){
+  const r=run(), m=meta();
+  view.innerHTML=header('Mission segments',e(nameOf(r))+' · '+stamp(m)+' '+lab(m),newButton()+exportButton())+
+    `<div class="segment-intro">Review each control against a lab report. Scanner observations are listed separately. A review records your assessment and does not change risk scores.</div>
+    ${m.files_partial||m.files_unassessed||m.findings_hidden||!m.files_inspected||m.files_skipped||m.min_severity!=='INFO'?
+      '<div class="warn">Coverage or visible findings may be limited. '+button('scope','View scope',null,'link')+'</div>':''}
+    <div class="segments-grid">${Review.segments.map((seg,i)=>{
+      const covered=seg.modules.filter(k=>m.module_files?.[k]>0);
+      return `<article class="card segment"><div class="segment-art"><b>0${i+1}</b>${segmentArt(i)}</div>
+        <h2>${seg.name} segment</h2><p>${seg.subtitle}</p>
+        <small>${m.module_files?covered.length+' / '+seg.modules.length+' modules read files':'Module coverage unavailable'} · ${seg.controls.filter(([id])=>r.evidence.has(id)).length} / 5 records</small>
+        ${seg.controls.map(c=>{
+          const {decision,related}=Review.assessment(r,c);
+          return `<button class="control-row" data-control="${c[0]}"><span>${c[1]}<small data-outcome="${decision}">${decision}${related.length?' · '+related.length+' related':''}</small></span>${icon('next')}</button>`;
+        }).join('')}
+        <div class="actions">${portable?'':`<button class="btn" data-segment="${i}">${icon('play')} Scan ${seg.name.toLowerCase()} files</button>`}${i===1?'<button class="link" data-go="rf">RF lab</button>':''}</div>
+        </article>`;
+    }).join('')}</div><p class="muted">New scans create separate reports. Use New scan with all modules for one combined assessment. Save evidence with Export report → Review file.</p>`;
+}
+function controlDialog(id){
+  const r=run(), control=Review.controls.find(c=>c[0]===id);
+  const [,label,hint,questions]=control;
+  const {values,related}=Review.assessment(r,control);
+  const old=r.evidence.get(id);
+  dialog(label,`<p>${hint}</p><form id="control-form">
+    <label>Evidence reference<input name="reference" maxlength="180" required value="${e(old?.reference)}" placeholder="Report ID and revision"></label>
+    ${questions.map((q,i)=>`<label>${q}<select name="answer">${options(Review.answers,values[i])}</select></label>`).join('')}
+    <label>Reviewer notes<textarea name="note" maxlength="1000">${e(old?.note)}</textarea></label>
+    <div class="actions"><button class="btn primary">Save evidence</button>${old?button('removeEvidence','Remove record',null,'link'):''}</div>
+    </form><h3>Related observations · ${related.length}</h3>
+    ${related.slice(0,20).map(j=>`<button class="choice" data-observation="${j}">${pill(r.report.findings[j].severity)} ${e(r.report.findings[j].title)}</button>`).join('')||
+      '<p class="muted">No linked observations in this report. This control requires outside evidence.</p>'}
+    ${related.length>20?button('all','Open all findings',null,'link'):''}`,true);
+  const form=$('#control-form');
+  const remove=form.querySelector('[data-do="removeEvidence"]');
+  if(remove)remove.onclick=ev=>{ev.stopPropagation();r.evidence.delete(id);r.dirty=true;go('segments');};
+  form.onsubmit=ev=>{
+    ev.preventDefault();
+    const data=new FormData(form),reference=data.get('reference').trim();
+    if(!reference)return fail(Error('Supply a report reference.'));
+    r.evidence.set(id,{reference,answers:data.getAll('answer'),note:data.get('note').trim()});
+    if(new Blob([Review.serialize(r)]).size>32*1024*1024){
+      if(old)r.evidence.set(id,old);else r.evidence.delete(id);
+      return fail(Error('Review file too large. Shorten the note and try again.'));
+    }
+    r.dirty=true;
+    go('segments');
+  };
 }
 function overview(){
   const r=run(), {metadata:m,summary:s,findings:f}=r.report;
@@ -229,7 +288,7 @@ function details(r,i) {
       return fail(Error('Review file too large. Shorten the note and try again.'));
     }
     r.dirty=true;modal.close();
-    if(route==='findings')results();else if(route==='history')comparison();else overview();
+    if(route==='findings')results();else if(route==='history')comparison();else if(route==='segments')segments();else overview();
     notice('Review saved in this tab.');
   };
 }
@@ -293,6 +352,7 @@ function scope(){
     ['Target',m.target_path],['Assessment',stamp(m)],['Scanner',m.scanner_version],
     ['Modules',m.modules_executed.map(title).join(', ')],['Minimum severity',m.min_severity||'Unknown'],
     ['Files inspected',m.files_inspected],['Skipped',m.files_skipped??'Unknown'],['Partial',m.files_partial??'Unknown'],
+    ['Unassessed inputs',m.files_unassessed??'Unknown'],['Hidden findings in score',m.findings_hidden??'Unknown'],
     ['Data inspected',m.bytes_inspected.toLocaleString()+' bytes'],['Duration',m.duration_ms+' ms'],
     ['Adapters',m.integrations_executed?.join(', ')||'None'],['OSV requested',m.live_cve_enabled?'Yes':'No']
   ];
@@ -308,7 +368,7 @@ function save(data,name,type='application/json'){
 }
 function exportDialog(){
   const r=run();
-  const exports=[['review','Review file','JSON with statuses, owners, notes and the full report. Reopen with Import report.'],
+  const exports=[['review','Review file','JSON with segment evidence, review notes and the full report. Reopen with Import report.'],
     ['summary','Executive summary','Markdown with aggregate counts only. Excludes paths, notes, titles and evidence.'],
     ['json','Original assessment','SatVulnScan JSON with full paths and evidence, without review notes.']];
   if(r.key && !portable)exports.push(['html','Interactive HTML','Standalone technical report.'],['md','Technical Markdown','Detailed findings and remediation.'],['sarif','SARIF 2.1.0','Machine-readable results for CI tools.']);
@@ -324,12 +384,12 @@ async function download(fmt){
   else save(await api('export?format='+fmt+'&id='+encodeURIComponent(r.key),null,true),prefix+'report.'+fmt);
   modal.close();
 }
-function scanDialog(){
+function scanDialog(selected=boot.modules){
   dialog('New scan',`<form id="scan-form">
     <label>File or directory<input name="target" required placeholder="Example: examples/lab_mission" autocomplete="off" autofocus></label>
     <small>Use a relative path or an absolute path inside <code>${e(boot.workspace)}</code>. Choose a trusted local folder without symbolic links.</small>
     <div class="subhead">Assessment modules</div>
-    <div class="two checks">${boot.modules.map(k=>`<label><input type="checkbox" name="modules" checked value="${k}">${e(title(k))}</label>`).join('')}</div>
+    <div class="two checks">${boot.modules.map(k=>`<label><input type="checkbox" name="modules" ${selected.includes(k)?"checked":""} value="${k}">${e(title(k))}</label>`).join('')}</div>
     <label>Minimum severity<select name="min_severity">${options([...levels].reverse())}</select></label>
     <details><summary>Optional external services</summary>
       <div class="checks"><label><input type="checkbox" name="live_cve">Check component names and versions with OSV. May query FIRST for CVE scores and download CISA KEV.</label>
@@ -488,7 +548,7 @@ function fileSummary(r){
     'review':'Multiple peaks · review required','no-pattern':'No matching pattern',
     'unsupported-rate':'Unsupported sample rate'};
   const gpsText=gps.status==='not-applicable'?'':`<small>GPS L1 · ${e(status[gps.status]||'Unavailable')}${
-    gps.samples?` · ${e(gps.multiple)} of ${e(gps.acquired)} codes with multiple peaks in the first 10 ms`:''}</small>
+    gps.samples?` · ${e(gps.multiple)} of ${e(gps.acquired)} codes with multiple peaks in the first 10 ms · GPS screened ${e(gps.samples)} of ${e(r.samples_analyzed)} samples`:''}</small>
     <small>Repetition · ${e(r.repetition.flagged)} of ${e(r.repetition.tested)} blocks flagged · Band check · ${e(r.band_review.status)}</small>`;
   return `<div class="floor-check" data-floor="${c.complete?'no-shift':'partial'}">
     <b>${c.complete?'Full file':'Partial file'} · ${e(r.samples_analyzed)} of ${e(c.total)} samples</b>
@@ -593,6 +653,9 @@ document.addEventListener('click',async ev=>{
   const d=b.dataset;
   try{
     if(d.go)go(d.go);
+    else if(d.control)controlDialog(d.control);
+    else if(d.observation!==undefined)details(run(),+d.observation);
+    else if(d.segment!==undefined)scanDialog(Review.segments[+d.segment].modules);
     else if(d.do)await actions[d.do]();
     else if(d.open!==undefined)selectRun(+d.open);
     else if(d.export)await download(d.export);

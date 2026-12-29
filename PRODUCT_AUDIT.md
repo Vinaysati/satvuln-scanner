@@ -1,8 +1,16 @@
-# SatVulnScan Pro 3.1 beta 3 · Product audit
+# SatVulnScan Pro 3.1 beta 4 · Product audit
 
 **Decision | Local pilot with synthetic or approved test data. Hold general availability.**
 
 Initial review on 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db464177fecf4c4b8d98dd137bc`. The review covers product behavior, source code, report handling, the local web service and distribution. This is a code and workflow review. It does not establish detection accuracy, standards compliance or resistance to hostile workloads.
+
+## Beta 4 verification · 29 December 2026
+
+- Invalid Python syntax and invalid JSON inventory data receive no inspection credit. A mixed scan keeps usable findings and warns about incomplete coverage. A source file larger than 2 MiB is read with a bounded prefix. A syntactically incomplete prefix can also be unassessed. The CI threshold gate and SARIF invocation fail on these coverage gaps.
+- Declared CycloneDX components, including nested entries, and SPDX packages are checked individually for a correctly shaped SHA-256, SHA-384 or SHA-512 digest. One finding summarizes affected entries. This checks syntax only. It cannot verify a supplier, signature or actual build.
+- Risk is calculated before severity filtering. Counts describe the rows returned. The report includes the number hidden.
+- The three segment cards separate scanner observations from reviewer-supplied evidence. The latter does not modify risk scores. Counts of completed records measure documentation only.
+- The [RF comparison](docs/RF_BENCHMARK.md) measures notices on recordings. More validation is needed on other campaigns, especially for the two missed outdoor classes and short IQ windows.
 
 ## Beta 3 RF review
 

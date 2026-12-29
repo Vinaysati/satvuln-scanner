@@ -25,6 +25,8 @@ def render_markdown_report(result: ScanResult) -> str:
          f"- **Risk Score:** **{result.risk_score}/100 ({result.risk_rating})**"),
         f"- **Minimum severity:** {meta.min_severity}",
         f"- **Skipped / partial files:** {meta.files_skipped} / {meta.files_partial}",
+        f"- **Unassessed inputs:** {meta.files_unassessed}",
+        f"- **Hidden findings included in risk:** {meta.findings_hidden}",
         f"- **Synthetic exercise:** {'Yes' if meta.synthetic else 'No'}",
         f"- **Total Findings:** **{len(result.findings)}**",
         "",
@@ -44,6 +46,8 @@ def render_markdown_report(result: ScanResult) -> str:
             lines.append(f"| {cat} | {count} |")
         lines.append("")
 
+    if meta.files_partial or meta.files_unassessed:
+        lines.extend(["**PARTIAL coverage**. Risk reflects available evidence only.", ""])
     if meta.captures_unassessed:
         lines.extend([f"**Coverage warning** — {meta.captures_unassessed} captures could not be assessed.", ""])
     lines.append("## Detailed Findings")

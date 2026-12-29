@@ -152,10 +152,7 @@ def _scan_c_source(text: str, target: str) -> List[Finding]:
 def _scan_python_ast(text: str, target: str) -> List[Finding]:
     """Use Python's real AST parser to catch dangerous sinks without comment false positives."""
     findings: List[Finding] = []
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return findings
+    tree = ast.parse(text)
 
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -282,9 +279,10 @@ def _scan_python_ast(text: str, target: str) -> List[Finding]:
 def scan_fsw_source(file_path: Path, max_bytes: int = 2 * 1024 * 1024) -> Tuple[List[Finding], int]:
     """Run white-box static analysis on C/C++ or Python flight/ground source code."""
     try:
-        raw = file_path.read_bytes()[:max_bytes]
-        text = raw.decode("utf-8", errors="ignore")
-    except OSError:
+        with file_path.open("rb") as stream:
+            raw = stream.read(max_bytes)
+        text = raw.decode("utf-8-sig")
+    except (OSError, UnicodeError):
         return [], 0
 
     suffix = file_path.suffix.lower()
@@ -292,5 +290,8 @@ def scan_fsw_source(file_path: Path, max_bytes: int = 2 * 1024 * 1024) -> Tuple[
     if suffix in C_EXTENSIONS:
         return _scan_c_source(text, target), len(raw)
     if suffix in PY_EXTENSIONS:
-        return _scan_python_ast(text, target), len(raw)
+        try:
+            return _scan_python_ast(text, target), len(raw)
+        except (SyntaxError, ValueError, RecursionError):
+            return [], 0
     return [], len(raw)

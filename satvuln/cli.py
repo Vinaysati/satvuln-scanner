@@ -117,6 +117,9 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
     if args.fail_on and result.metadata.captures_unassessed:
         print("Incomplete capture coverage. CI gate cannot pass.", file=sys.stderr)
         return 1
+    if args.fail_on and (result.metadata.files_partial or result.metadata.files_unassessed):
+        print("Incomplete file coverage. CI gate cannot pass.", file=sys.stderr)
+        return 1
     if args.fail_on and result.risk_rating == "UNASSESSED":
         print("No content inspected. CI gate cannot pass.", file=sys.stderr)
         return 1

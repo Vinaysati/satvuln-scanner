@@ -102,6 +102,9 @@ class ScanMetadata:
     files_skipped: int = 0
     files_partial: int = 0
     captures_unassessed: int = 0
+    files_unassessed: int = 0
+    findings_hidden: int = 0
+    module_files: Dict[str, int] = field(default_factory=dict)
     synthetic: bool = False
 
 

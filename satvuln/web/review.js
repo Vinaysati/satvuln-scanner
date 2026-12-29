@@ -2,6 +2,57 @@
 const Review = (() => {
   const levels = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
   const stages = ['Open', 'Reviewing', 'Mitigated', 'Accepted', 'False positive'];
+  // Criteria are analyst attestations. Related scanner observations never certify a control.
+  const segments = [
+    {name:'Space', subtitle:'Onboard systems', modules:['firmware','fsw_sast'], controls:[
+      ['firmware','Firmware review','Record the approved Ghidra or IDA report and build identifier.',
+        ['Image matches the reviewed build','Reviewer signed off the disassembly report'],/^SAT-FW-/],
+      ['hardware','Hardware assurance','Use a completed lab report for debug access and fault handling.',
+        ['Production debug access is restricted','Fault recovery meets the safety plan'],/^SAT-FW-DEBUG/],
+      ['apid','Command handlers & APIDs','Compare the approved command register with the handler inventory.',
+        ['Every assigned APID has an owner','Every handler has an approved mapping'],null],
+      ['source','Source safety','Review the source revision and the resolution of memory safety and input handling findings.',
+        ['Memory safety findings resolved','Untrusted input handling reviewed'],/^SAT-(SAST-C-|FW-UNSAFE)/],
+      ['dictionary','CCSDS dictionary','Check the released command dictionary against the flight build.',
+        ['Schema and revision match','Command identifiers are unique'],null]
+    ]},
+    {name:'Link', subtitle:'RF & communications', modules:['protocol','pcap','rf'], controls:[
+      ['frames','AX.25 & CCSDS conformance','Record the protocol conformance report for recorded telemetry and command frames.',
+        ['Frame formats conform to the approved profile','Malformed frame handling reviewed'],/^SAT-PROTO-(AX25|CCSDS)/],
+      ['commands','Command authorization','Review evidence from the command acceptance policy.',
+        ['Unauthorized requests are rejected','Rejections are logged'],/^SAT-PROTO-(MAV|SDLS|CSP)/],
+      ['keys','Authentication & keys','Reference a key management audit. Never paste key material.',
+        ['Authentication is required','Rotation and revocation records are current'],/^SAT-(RF-TRANSEC|PROTO-SDLS|SAST-C-HARDCODED)/],
+      ['freshness','Replay protection','Check freshness policy and the approved sequence handling report.',
+        ['Freshness checks are enabled','Reset and restart behavior is documented'],/^SAT-(RF-NO-ANTIREPLAY|PROTO-CCSDS-SEQ)/],
+      ['channel','RF & hardware in the loop','Reference a calibrated recording and the channel emulator or HIL report.',
+        ['Receiver settings and coverage verified','Channel results meet the lab acceptance limits'],/^SAT-RF-(FREQ|NO-INTERFERENCE|STATIC)/]
+    ]},
+    {name:'Ground', subtitle:'Mission control & station', modules:['ground','supply_chain','fsw_sast'], controls:[
+      ['client','Station client software','Review the deployed client build and local security settings.',
+        ['Approved client version deployed','Secrets and logging controls reviewed'],/^SAT-(SAST-PY|GND-(DEFAULT|AUDIT|PLAINTEXT))/],
+      ['api','API access & transport','Compare configuration and access review records against station policy.',
+        ['API access requires authentication','TLS and certificate validation enforced'],/^SAT-GND-(AUTH|MFA|TLS|CERT|CLEARTEXT|CORS)/],
+      ['orbit','TLE data integrity','Check provenance, age and integrity of orbital inputs.',
+        ['Approved source and freshness confirmed','Checksum and object identity verified'],/^SAT-RF-TLE/],
+      ['network','Network segmentation','Use the approved zone diagram and reviewed firewall policy.',
+        ['Command and business networks separated','Cross-zone access limited to approved flows'],/^SAT-(GND-WILDCARD|PCAP-SENSITIVE)/],
+      ['inventory','Dependency review','Compare the SBOM and the installed inventory with supplier records.',
+        ['Versions and digests reconciled','Outstanding advisories triaged'],/^SAT-(SC-|CVE-|ADV-)/]
+    ]}
+  ];
+  const controls=segments.flatMap(s=>s.controls);
+  const answers=['Unknown','Yes','No'];
+  function assessment(run,control) {
+    const [id,,,questions,pattern]=control;
+    const record=run.evidence.get(id);
+    const related=[];
+    if(pattern)run.report.findings.forEach((f,i)=>{if(pattern.test(f.id))related.push(i);});
+    const values=record?.answers||questions.map(()=>'Unknown');
+    const decision=values.includes('No')?'Gap reported':!record?.reference.trim()?'No evidence':
+      values.includes('Unknown')?'Incomplete':related.length?'Reconcile findings':'Reviewed';
+    return {related,decision,values};
+  }
   const labels = {
     fsw_sast:'Source review', ground_segment:'Ground station', protocol_audit:'Protocols', pcap_audit:'Packet capture',
     supply_chain:'Supply chain', firmware_audit:'Firmware', rf_config_audit:'RF & orbit',
@@ -79,10 +130,10 @@ const Review = (() => {
         !string(m.scanner_version) || !nat(m.files_inspected) || !nat(m.bytes_inspected) ||
         !Number.isFinite(m.duration_ms) || m.duration_ms<0 ||
         !nat(s.risk_score) || s.risk_score>100 ||
-        !['MINIMAL','LOW','MODERATE','HIGH','CRITICAL','UNASSESSED'].includes(s.risk_rating) ||
+        !['MINIMAL','LOW','MODERATE','HIGH','CRITICAL','UNASSESSED','PARTIAL'].includes(s.risk_rating) ||
         s.total_findings!==r.findings.length ||
         (m.min_severity!==undefined && !levels.includes(m.min_severity)) ||
-        ['files_seen','files_skipped','files_partial','captures_unassessed'].some(k=>m[k]!==undefined && !nat(m[k])) ||
+        ['files_seen','files_skipped','files_partial','captures_unassessed','files_unassessed','findings_hidden'].some(k=>m[k]!==undefined && !nat(m[k])) ||
         ['synthetic','live_cve_enabled'].some(k=>m[k]!==undefined && typeof m[k]!=='boolean')) fail();
     if (m.notes===null || m.integrations_executed===null) fail();
     const seen = new Set();
@@ -96,6 +147,20 @@ const Review = (() => {
       if(seen.has(key)) fail();
       seen.add(key);
     }
+    if(m.module_files!==undefined && (!m.module_files || typeof m.module_files!=='object' ||
+       Array.isArray(m.module_files) || !Object.values(m.module_files).every(nat)))fail();
+    const evidence=new Map();
+    if(wrapped && input.evidence!==undefined){
+      if(!Array.isArray(input.evidence)||input.evidence.length>controls.length)fail();
+      for(const item of input.evidence){
+        const control=controls.find(c=>c[0]===item?.id);
+        if(!control||evidence.has(item.id)||!string(item.reference)||!item.reference.trim()||
+          item.reference.length>180||!string(item.note)||item.note.length>1000||
+          !Array.isArray(item.answers)||item.answers.length!==control[3].length||
+          !item.answers.every(v=>answers.includes(v)))fail();
+        evidence.set(item.id,{reference:item.reference,answers:item.answers,note:item.note});
+      }
+    }
     const reviews = new Map();
     if(wrapped) {
       if(!Array.isArray(input.reviews) || input.reviews.length>r.findings.length) fail();
@@ -108,12 +173,13 @@ const Review = (() => {
     }
     // Derive totals from the actual rows. Never take a server-side export ID from a file.
     const report={metadata:m,findings:r.findings,summary:{...s,severity_counts:counts(r.findings)}};
-    return {report,reviews};
+    return {report,reviews,evidence};
   }
 
   function serialize(run) {
     const reviews=Array.from(run.reviews,([index,record])=>({index,...record}));
-    return JSON.stringify({format:'satvuln-review-1', report:run.report,reviews});
+    const evidence=Array.from(run.evidence,([id,record])=>({id,...record}));
+    return JSON.stringify({format:'satvuln-review-1', report:run.report,reviews,evidence});
   }
 
   function brief(run) {
@@ -123,10 +189,15 @@ const Review = (() => {
       '', '## Scope','',m.files_inspected+' files inspected across '+m.modules_executed.length+' modules.',
       'Minimum severity '+(m.min_severity || 'unknown')+'.',
       'Skipped files '+(m.files_skipped??'unknown')+'. Partial files '+(m.files_partial??'unknown')+'.','',
+      ...(m.files_unassessed?['Unassessed inputs '+m.files_unassessed+'.','']:[]),
+      ...(m.findings_hidden?['Risk includes '+m.findings_hidden+' hidden findings.','']:[]),
       ...(m.captures_unassessed?['Unassessed captures '+m.captures_unassessed+'.','']:[]),
       '## Findings','',f.length+' findings. '+(m.files_inspected ? 'Risk estimate '+s.risk_score+'/100 ('+s.risk_rating+').' : 'Local coverage unverified.'),'',
       ...levels.map(l=>'- '+l+' · '+count[l]),'','## Review progress','',
       ...stages.map(stage=>'- '+stage+' · '+f.filter((_,i)=>(run.reviews.get(i)?.stage||'Open')===stage).length),
+      '', '## Lab evidence','',
+      ...segments.map(seg=>'- '+seg.name+' · '+seg.controls.filter(([id])=>run.evidence.has(id)).length+
+        ' of 5 records · '+seg.controls.filter(c=>assessment(run,c).decision==='Gap reported').length+' reported gaps'),
       '', 'These are scanner observations. Validate the evidence and scope before making a release decision.',''];
     return lines.join('\n');
   }
@@ -152,6 +223,6 @@ const Review = (() => {
       '', 'Verify missing findings before closure. Review decisions apply only to the report in which they were made.',''
     ].join('\n');
   }
-  return {levels,stages,title,identity,parse,counts,compare,serialize,brief,handover};
+  return {segments,controls,answers,assessment,levels,stages,title,identity,parse,counts,compare,serialize,brief,handover};
 })();
 if (typeof module!=='undefined') module.exports=Review;

@@ -112,12 +112,83 @@ def _components(file_path: Path, text: str) -> List[Tuple[str, str, str]]:
     return []
 
 
-def scan_supply_chain_file(file_path: Path) -> Tuple[List[Finding], int]:
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(pairs) != len(obj):
+        raise ValueError("Duplicate JSON property")
+    return obj
+
+
+def _invalid_constant(value):
+    raise ValueError("Non-finite JSON number")
+
+
+def read_manifest(path: Path):
+    """Validate JSON and declared inventory structure before crediting coverage."""
+    text = path.read_text(encoding="utf-8-sig")
+    data = json.loads(text, object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
+    named_inventory = "sbom" in path.name.lower() or path.name.lower().endswith((".cdx.json", ".spdx.json"))
+    if not isinstance(data, dict):
+        if named_inventory:
+            raise ValueError("Expected an inventory object")
+        return text, None
+    section = ("components" if "bomFormat" in data else "packages" if "spdxVersion" in data else None)
+    declared = section is not None
+    if not declared:
+        if not named_inventory:
+            return text, None
+        # Older mission manifests may omit the format marker.
+        section = "components" if "components" in data else "packages"
+    if "bomFormat" in data and (data["bomFormat"] != "CycloneDX" or "spdxVersion" in data):
+        raise ValueError("Unknown or ambiguous SBOM format")
+    if declared and section == "packages" and not str(data["spdxVersion"]).startswith("SPDX-"):
+        raise ValueError("Invalid SPDX version")
+    inventory = []
+    pending = [(section, data.get(section))]
+    while pending:
+        prefix, rows = pending.pop()
+        if not isinstance(rows, list):
+            raise ValueError("Invalid inventory")
+        for i, row in enumerate(rows):
+            if not isinstance(row, dict) or not isinstance(row.get("name"), str) or not row["name"].strip():
+                raise ValueError("Invalid inventory entry")
+            location = f"{prefix}[{i}]"
+            inventory.append((location, row))
+            if section == "components" and section in row:
+                pending.append((location + ".components", row[section]))
+    if not inventory:
+        raise ValueError("Empty inventory")
+    return text, (section, inventory) if declared else None
+
+
+def _has_digest(row, section):
+    field, algorithm, value = (("hashes", "alg", "content") if section == "components"
+                               else ("checksums", "algorithm", "checksumValue"))
+    entries = row.get(field)
+    if not isinstance(entries, list):
+        return False
+    sizes = {"SHA-256": 64, "SHA-384": 96, "SHA-512": 128} if section == "components" else {
+        "SHA256": 64, "SHA384": 96, "SHA512": 128}
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        size = sizes.get(str(item.get(algorithm)))
+        digest = item.get(value)
+        if size and isinstance(digest, str) and len(digest) == size and re.fullmatch("[0-9a-fA-F]+", digest):
+            return True
+    return False
+
+
+def scan_supply_chain_file(file_path: Path, *, manifest=None) -> Tuple[List[Finding], int]:
     """Scan SBOMs, requirements files, or manifests against aerospace/RTOS CVE advisories."""
     findings: List[Finding] = []
+    inventory = None
     try:
-        text = file_path.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
+        if file_path.suffix.lower() == ".json":
+            text, inventory = manifest if manifest is not None else read_manifest(file_path)
+        else:
+            text = file_path.read_text(encoding="utf-8-sig")
+    except (OSError, ValueError, RecursionError):
         return findings, 0
 
     target = str(file_path)
@@ -148,21 +219,24 @@ def scan_supply_chain_file(file_path: Path) -> Tuple[List[Finding], int]:
                 )
             )
 
-    # Check if SBOM lacks cryptographic hashes/signatures (supply-chain integrity best practice).
-    if suffix == ".json" and ("bomFormat" in text or "spdxVersion" in text):
-        if '"hashes"' not in text and '"checksums"' not in text:
+    if inventory:
+        section, entries = inventory
+        missing = [loc for loc, row in entries if not _has_digest(row, section)]
+        if missing:
             findings.append(
                 Finding(
                     id="SAT-SC-SBOM-NO-HASHES",
-                    title="SBOM Missing Component Cryptographic Hashes",
+                    title="SBOM components missing supported SHA-2 digests",
                     category="Supply Chain Integrity",
                     severity=Severity.LOW,
                     confidence=Confidence.HIGH,
                     module=MODULE_NAME,
                     target=target,
                     location="SBOM root",
-                    description="SBOM artifact does not include component digests (hashes/checksums) to verify build provenance.",
-                    evidence="no 'hashes'/'checksums' fields detected",
+                    description="Expected a SHA-256, SHA-384 or SHA-512 digest per entry. Only digest syntax was checked.",
+                    metadata={"missing_count": len(missing), "component_count": len(entries),
+                              "examples": missing[:20]},
+                    evidence=f"{len(missing)} of {len(entries)} missing or invalid · " + ", ".join(missing[:5]),
                     remediation="Generate signed CycloneDX/SPDX SBOMs containing SHA-256 hashes for every flight/ground artifact.",
                     standard_ref="NIST SP 800-53 SR-4 / EO 14028 SBOM",
                 )
