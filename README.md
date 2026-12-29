@@ -37,7 +37,9 @@ The browser opens at [127.0.0.1:8765](http://127.0.0.1:8765) with two synthetic 
 
 ## Screenshots
 
-These screenshots show the 3.1 beta 2 synthetic lab in Chrome. Select any image to open it at full size.
+These screenshots show the 3.1 beta 4 synthetic lab in Chrome. Select any image to open it at full size.
+
+[![Mission segments with 15 evidence controls for Space, Link and Ground](docs/screenshots/segments.png)](docs/screenshots/segments.png)
 
 | Filter findings | Review evidence |
 | --- | --- |
@@ -61,7 +63,7 @@ Export **Review file** to preserve evidence in JSON. The executive summary inclu
 
 ## Offline RF review in 3.1 beta 4
 
-In the Python app, choose **RF lab → IQ file**. Enter the file name and format. For centered GPS L1 recordings choose **GPS L1 · Offline IQ review** and set the actual sample rate. The default 512-point FFT matches the [before and after benchmark](docs/RF_BENCHMARK.md). The screenshots above show the earlier beta.
+In the Python app, choose **RF lab → IQ file**. Enter the file name and format. For centered GPS L1 recordings choose **GPS L1 · Offline IQ review** and set the actual sample rate. The default 512-point FFT matches the [before and after benchmark](docs/RF_BENCHMARK.md).
 
 - File review covers up to 1,048,576 complex samples per request. A short tail overlaps the preceding block to complete the FFT. For larger files the dashboard shows the range reviewed and the next sample offset. Enter that offset to continue. The spectrum shows one representative block. Notices cover the selected range.
 - At 1575.42 MHz, the offline checks look for repeated signal structure and persistent raised bands. A separate GPS C/A check examines the first 10 ms of the selected range. It needs 2.048–50 MHz sampling in whole kHz. This CPU-intensive check can take several seconds. Multipath can also produce multiple peaks. Short inputs are marked insufficient.
