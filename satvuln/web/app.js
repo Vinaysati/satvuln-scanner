@@ -549,6 +549,7 @@ function fileSummary(r){
     'unsupported-rate':'Unsupported sample rate'};
   const gpsText=gps.status==='not-applicable'?'':`<small>GPS L1 · ${e(status[gps.status]||'Unavailable')}${
     gps.samples?` · ${e(gps.multiple)} of ${e(gps.acquired)} codes with multiple peaks in the first 10 ms · GPS screened ${e(gps.samples)} of ${e(r.samples_analyzed)} samples`:''}</small>
+    ${r.sidebands?.tested?`<small>Sideband imbalance · ${e(r.sidebands.flagged)} of ${e(r.sidebands.tested)} blocks flagged · maximum ${e(r.sidebands.max_imbalance_db)} dB</small>`:''}
     <small>Repetition · ${e(r.repetition.flagged)} of ${e(r.repetition.tested)} blocks flagged · Band check · ${e(r.band_review.status)}</small>`;
   return `<div class="floor-check" data-floor="${c.complete?'no-shift':'partial'}">
     <b>${c.complete?'Full file':'Partial file'} · ${e(r.samples_analyzed)} of ${e(c.total)} samples</b>

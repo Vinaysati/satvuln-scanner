@@ -1,5 +1,32 @@
 # RF comparison · 29 December 2026
 
+## Beta 5 against [beta 4](https://github.com/Vinaysati/satvuln-scanner/commit/11c050d1a47c16226c0b5a158836462d68132a29)
+
+**Development replay only.** The receiver profile was adjusted after inspecting both outdoor splits, including false alarms from a rejected candidate. The short-window screen was developed using the same IQ excerpts. The table measures whether any operator notice appeared, including INFO. It cannot estimate independent field performance or spoofing identification accuracy.
+
+| Input | True positives | Misses | False alarms | Accuracy | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LINKS · 96 windows | 72 → 72 | 0 → 0 | 0 → 0 of 24 | 100% → 100% | 100% → 100% |
+| Tampere SS-33 · 24 windows | 0 → 12 | 12 → 0 | 0 → 0 of 12 | 50% → 100% | 0% → 100% |
+| Highway 2 · 256 files | 79 → 110 | 49 → 18 | 2 → 2 of 128 | 80.08% → 92.19% | 61.72% → 85.94% |
+| Highway 2 · 128 additional files | 41 → 55 | 23 → 9 | 0 → 0 of 64 | 82.03% → 92.97% | 64.06% → 85.94% |
+
+The outdoor replay flagged 29/29 files in class 7 and 15/23 in class 8, previously 0/52. All eight outstanding class 8 misses remain in the denominator. Across the two sets, 27 misses remain including 12 in class 4 and 7 in class 6. The clean set retains the same two false alarms. An independent, receiver-disjoint campaign is still needed.
+
+- **Short IQ.** An INFO notice measures imbalance across mirrored frequency regions in full 8,192-sample blocks on centered L1 recordings. Filter response and adjacent emissions can cause this pattern. All 121 extra control windows stayed clear. The 0.8192 ms windows still have insufficient GPS context. The separate GPS multi-peak test needs 10 ms and its results were unchanged. The Tampere windows came from just one before/during pair.
+- **Outdoor spectra.** The opt-in Highway 2 profile uses median level, sideband tilt and covariance normalized to correlation. It depends on the campaign's native scale, ordering and gain. Keep other receivers on the standard IQ path. The benchmark combines this profile with the previous floor and band decisions. The input names, class labels and file IDs are never passed to the profile.
+- **Usage.** Copy a compatible native numeric measurement to a name ending in `.highway2.npy` and run `python3 -m satvuln rf recording.highway2.npy` or select it in a local Link scan. Only the first 240 of 243 columns form full 16-column groups. Short IQ screening runs in RF lab file mode with the GPS L1 preset and default 512-point FFT. Inspect the recording settings before interpreting a notice.
+
+### Repeat the paired replay
+
+Use the pins and data preparation below. Only the scanner code differs between invocations.
+
+```sh
+git worktree add --detach ../satvuln-beta4 11c050d1a47c16226c0b5a158836462d68132a29
+python3 tools/rf_benchmark.py --scanner ../satvuln-beta4 --iq samples.npz --highway ./fiot_highway2 > before.json
+python3 tools/rf_benchmark.py --compare before.json --iq samples.npz --highway ./fiot_highway2 > after.json
+```
+
 ## Beta 4 against [beta 3](https://github.com/Vinaysati/satvuln-scanner/commit/d45332898010884d23230bab2f6c95cfb11828a5)
 
 The same labels and decision units were used for both versions. A notice of any severity counts as a positive prediction. Scores measure offline signal screening. They do not establish cause, spacecraft vulnerabilities or product-wide accuracy.

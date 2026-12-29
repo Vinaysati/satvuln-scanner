@@ -23,6 +23,7 @@ from satvuln.scanners.protocol_audit import PROTOCOL_EXTENSIONS, scan_protocol_f
 from satvuln.scanners.rf_config_audit import RF_EXTENSIONS, scan_rf_config
 from satvuln.scanners.supply_chain import extract_components_from_file, read_manifest, scan_supply_chain_file
 from satvuln.sparta import enrich_finding
+from satvuln.spectrogram import scan_measurement
 
 ALL_MODULES = ("protocol", "pcap", "firmware", "ground", "rf", "supply_chain", "fsw_sast")
 
@@ -192,8 +193,17 @@ def run_scan(
                     metadata.module_files["ground"] = metadata.module_files.get("ground", 0) + 1
                 file_bytes = max(file_bytes, b)
 
-            if "rf" in enabled and (suffix in RF_EXTENSIONS):
-                f_list, b = scan_rf_config(file_path)
+            if "rf" in enabled and (suffix in RF_EXTENSIONS or name_low.endswith(".highway2.npy")):
+                if name_low.endswith(".highway2.npy"):
+                    try:
+                        f_list, b = scan_measurement(file_path)
+                    except (OSError, ValueError):
+                        metadata.files_unassessed += 1
+                        if metadata.files_unassessed <= 10:
+                            metadata.notes.append(f"Unassessed Highway 2 spectrogram · {file_path.name!r}.")
+                        f_list, b = [], 0
+                else:
+                    f_list, b = scan_rf_config(file_path)
                 all_findings.extend(f_list)
                 if b:
                     metadata.module_files["rf"] = metadata.module_files.get("rf", 0) + 1

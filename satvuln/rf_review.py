@@ -3,13 +3,36 @@
 from __future__ import annotations
 
 from collections import Counter
-from math import ceil, isfinite, log, sqrt
+from math import ceil, isfinite, log, log10, sqrt
 from statistics import median
 
 from . import gps_l1
 from .rf_capture import _fft_radix2, compute_psd_spectrum, decode_iq_bytes
 
 PAGE_SAMPLES = 1 << 20
+
+
+def _sidebands(spectrum):
+    """Compare mirrored broadband regions, excluding DC and filter edges."""
+    n = len(spectrum)
+    if n < 8192:
+        return {"status": "insufficient"}
+    width = 5 * n // 128
+    starts = [n // 8 + k * width for k in range(8)]
+    sides = [[sum(abs(spectrum[sign*j])**2 for j in range(i, i+width))
+              for i in starts] for sign in (1, -1)]
+    high, low = sorted(sides, key=sum, reverse=True)
+    total = sum(high) + sum(low)
+    if min(low + high) < 1e-12:
+        return {"status": "floor-limited"}
+    average = total / 16
+    spread = sqrt(sum((v / average - 1)**2 for v in high + low) / 16)
+    ratio = 10 * log10(sum(high) / sum(low))
+    support = sum(a > b for a, b in zip(high, low))
+    # Reject isolated carriers, strong filter ripple and inconsistent shifts.
+    review = ratio >= 0.5 and support >= 7 and spread <= 0.15
+    return dict(status="review" if review else "no-pattern",
+                imbalance_db=round(ratio, 3), support=support, variation=round(spread, 4))
 
 
 def repetition(samples):
@@ -31,7 +54,8 @@ def repetition(samples):
     scale = max(1 / sqrt(n), median(values) / sqrt(log(2)))
     peak = max(values)
     return {"status": "review" if peak >= max(0.10, 6 * scale) else "no-pattern",
-            "peak": round(peak, 4), "ratio": round(peak / scale, 2), "samples": n}
+            "peak": round(peak, 4), "ratio": round(peak / scale, 2), "samples": n,
+            "sidebands": _sidebands(spectrum)}
 
 
 def _bands(db):
@@ -162,6 +186,14 @@ def review_file(path, fmt, center, rate, fft_size, reference, offset):
                 # The repetition test uses a fixed time-series budget independent of FFT size.
                 checks = [repetition(block[i:i+8192]) for i in range(0, len(block), 8192)]
                 repeats.extend(checks)
+                imbalances = [r["sidebands"] for r in checks if r.get("sidebands", {}).get("status") == "review"]
+                if imbalances:
+                    event = imbalances[0]
+                    report["anomalies"].append(dict(
+                        severity="INFO", title="Broadband sideband imbalance in L1 recording",
+                        detail=f"Power difference {event['imbalance_db']} dB across "
+                               f"{event['support']} of 8 mirrored regions. Check front-end response "
+                               "and adjacent signals. This cannot identify spoofing."))
                 flagged = [r for r in checks if r["status"] == "review"]
                 if flagged:
                     report["anomalies"].append(dict(
@@ -192,12 +224,15 @@ def review_file(path, fmt, center, rate, fft_size, reference, offset):
         notices["band"] = dict(severity="MEDIUM", title="Persistent raised band in L1 recording",
                                detail=reason + " Check the receiver passband and expected emissions.")
     tested = [r for r in repeats if "peak" in r]
+    sidebands = [r["sidebands"] for r in repeats if "imbalance_db" in r.get("sidebands", {})]
     coverage = dict(total=total, start=offset, end=offset + count, blocks=number,
                     complete=(offset == 0 and count == total), display_start=view_start,
                     next_offset=offset + count if offset + count < total else None)
     representative.update(
         samples_read=count, samples_analyzed=count, coverage=coverage, gps_l1=gps,
         band_review=band, floor_shifts=shifts, anomalies=list(notices.values()),
+        sidebands=dict(tested=len(sidebands), flagged=sum(s["status"] == "review" for s in sidebands),
+                       max_imbalance_db=max((s["imbalance_db"] for s in sidebands), default=None)),
         repetition=dict(tested=len(tested), flagged=sum(r["status"] == "review" for r in tested),
                         max_peak=max((r["peak"] for r in tested), default=None)),
         reference_contrast_db=round(max_shape, 2) if max_shape is not None else None,

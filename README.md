@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml"><img alt="SatVulnScan CI" src="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml/badge.svg?branch=main"></a>
   <a href="pyproject.toml"><img alt="Python 3.9 or newer" src="https://img.shields.io/badge/Python-3.9%2B-3979ad?logo=python&amp;logoColor=white"></a>
-  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta 4" src="https://img.shields.io/badge/Version-3.1_beta_4-42c9b1"></a>
+  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta 5" src="https://img.shields.io/badge/Version-3.1_beta_5-42c9b1"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-64748b"></a>
 </p>
 <p align="center">
@@ -61,7 +61,7 @@ The cards link related observations in the current report. A file read by a modu
 
 Export **Review file** to preserve evidence in JSON. The executive summary includes counts only. Keep references and notes free of secrets.
 
-## Offline RF review in 3.1 beta 4
+## Offline RF review in 3.1 beta 5
 
 In the Python app, choose **RF lab → IQ file**. Enter the file name and format. For centered GPS L1 recordings choose **GPS L1 · Offline IQ review** and set the actual sample rate. The default 512-point FFT matches the [before and after benchmark](docs/RF_BENCHMARK.md).
 
@@ -69,7 +69,7 @@ In the Python app, choose **RF lab → IQ file**. Enter the file name and format
 - At 1575.42 MHz, the offline checks look for repeated signal structure and persistent raised bands. A separate GPS C/A check examines the first 10 ms of the selected range. It needs 2.048–50 MHz sampling in whole kHz. This CPU-intensive check can take several seconds. Multipath can also produce multiple peaks. Short inputs are marked insufficient.
 - Choose **Set as reference** on a known clean spectrum. The app compares compatible files against this spectrum on the local server, including changes in adjacent bands after correcting for gain. A reference does not guarantee better detection.
 
-On the original outdoor sample, 79 of 128 affected files raised a notice, up from 76 in beta 3. Two of 128 clean files also raised notices in both versions. The matched short spoofing windows still produced no alerts. Review the [scope and limitations](docs/RF_BENCHMARK.md) before using the results.
+Beta 5 adds a short-window spectral imbalance notice. A GPS multi-peak result still needs 10 ms. The receiver-specific Highway 2 profile requires a native spectrogram explicitly named `*.highway2.npy` and can be run via the RF module. Together the two outdoor development sets had 27 misses and 2 false alarms, compared with 72 and 2 in beta 4. These inputs informed tuning. See the [paired replay and limitations](docs/RF_BENCHMARK.md).
 
 ## What changed in 3.1 beta 2
 

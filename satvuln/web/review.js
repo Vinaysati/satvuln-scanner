@@ -26,7 +26,7 @@ const Review = (() => {
       ['freshness','Replay protection','Check freshness policy and the approved sequence handling report.',
         ['Freshness checks are enabled','Reset and restart behavior is documented'],/^SAT-(RF-NO-ANTIREPLAY|PROTO-CCSDS-SEQ)/],
       ['channel','RF & hardware in the loop','Reference a calibrated recording and the channel emulator or HIL report.',
-        ['Receiver settings and coverage verified','Channel results meet the lab acceptance limits'],/^SAT-RF-(FREQ|NO-INTERFERENCE|STATIC)/]
+        ['Receiver settings and coverage verified','Channel results meet the lab acceptance limits'],/^SAT-RF-(FREQ|NO-INTERFERENCE|STATIC|SPECTRUM)/]
     ]},
     {name:'Ground', subtitle:'Mission control & station', modules:['ground','supply_chain','fsw_sast'], controls:[
       ['client','Station client software','Review the deployed client build and local security settings.',

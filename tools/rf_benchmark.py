@@ -98,7 +98,7 @@ def power_series(path):
     return floors, spectra
 
 
-def highway_cases(root, rf, band_review):
+def highway_cases(root, rf, band_review, receiver_review=None):
     results = {}
     for group, rows in selections(root / "test.txt").items():
         scores = []
@@ -108,7 +108,8 @@ def highway_cases(root, rf, band_review):
             shift = any(rf._floor_change(floors[j:j + 16])["status"] in ("rise", "drop")
                         for j in range(0, 240, 16))
             raised = band_review is not None and band_review(spectra)["status"] == "review"
-            prediction = shift or raised
+            receiver = receiver_review is not None and receiver_review(spectra)["status"] == "review"
+            prediction = shift or raised or receiver
             scores.append((label >= 4, prediction))
             tally = classes.setdefault(str(label), {"samples": 0, "notices": 0})
             tally["samples"] += 1
@@ -169,7 +170,10 @@ def main():
         band_review = None
         if (args.scanner / "satvuln/rf_review.py").is_file():
             from satvuln.rf_review import band_review
-        output["highway"] = highway_cases(args.highway, rf_capture, band_review)
+        receiver_review = None
+        if (args.scanner / "satvuln/spectrogram.py").is_file():
+            from satvuln.spectrogram import receiver_review
+        output["highway"] = highway_cases(args.highway, rf_capture, band_review, receiver_review)
     print(json.dumps(output, indent=2))
     if args.compare:
         check_replay(json.loads(args.compare.read_text(encoding="utf-8")), output)
