@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - tools/rf_benchmark.py
+      - satvuln/spectrogram.py
       - .github/workflows/rf-replay.yml
 
 permissions:
@@ -26,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 6793d16c8031c9fb3fa61cf1fe7e6d2c5390083a
+          ref: ff7418f8e4dee9a2e1a9e99fd9c09a12357fbaab
           path: previous
           persist-credentials: false
       - uses: actions/setup-python@v5
