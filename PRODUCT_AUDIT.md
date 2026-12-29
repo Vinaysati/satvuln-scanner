@@ -1,8 +1,12 @@
-# SatVulnScan Pro 3.1 beta 5 · Product audit
+# SatVulnScan Pro 3.1 beta 6 · Product audit
 
 **Decision | Local pilot with synthetic or approved test data. Hold general availability.**
 
 Initial review on 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db464177fecf4c4b8d98dd137bc`. The review covers product behavior, source code, report handling, the local web service and distribution. This is a code and workflow review. It does not establish detection accuracy, standards compliance or resistance to hostile workloads.
+
+## Beta 6 verification · 29 December 2026
+
+[Recorded RF comparison](docs/RF_BENCHMARK.md) covers 384 development recordings, 160 additional recordings from the same highway campaign and 243 independent indoor test IDs. The last group uses a separate RGB screen calibrated with clean training records. It missed 72 affected examples, mainly noise, pulsed and frequency-hopping signals. Keep the results separate by mode. An absence of review notices provides no clearance for a mission or a receiver.
 
 ## Beta 5 verification · 29 December 2026
 

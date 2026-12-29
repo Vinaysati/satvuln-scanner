@@ -1,5 +1,59 @@
 # RF comparison · 29 December 2026
 
+## Beta 6 · Offline interference screening
+
+A positive prediction means that a recording raised at least one review notice. The measurements below concern RF interference labels. They do not confirm an attack or a satellite vulnerability.
+
+### Outdoor replay with the same detector on two sets
+
+[Paired run](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52580538247) comparing [beta 5](https://github.com/Vinaysati/satvuln-scanner/commit/6793d16c8031c9fb3fa61cf1fe7e6d2c5390083a) with [beta 6](https://github.com/Vinaysati/satvuln-scanner/commit/a52596858a148fbef0f210e6a580eaab8803e23a). Every selected file contributes once per version. The spectrum profile takes only numeric blocks as input.
+
+| Highway 2 set | TP | FN | FP | TN | Accuracy | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development · 384 files | 165 → 174 | 27 → 18 | 2 → 2 | 190 → 190 | 92.45% → 94.79% | 85.94% → 90.63% |
+| New draw · 160 files | 67 → 69 | 13 → 11 | 1 → 1 | 79 → 79 | 91.25% → 92.50% | 83.75% → 86.25% |
+
+- **Development.** The same 256 + 128 files informed tuning. Class 8 improved from 15/23 to 23/23. One more class 6 recording was flagged. Twelve class 4 and six class 6 files still had no notice. The false positive rate stayed at 2/192 (1.04%).
+- **New draw.** We froze the rule before scoring all 80 remaining positive files and 80 clean files drawn by a fixed hash from the unused test IDs. Class 8 improved from 4/9 to 6/9. Four class 4, four class 6 and three class 8 files were missed. The false positive rate stayed at 1/80 (1.25%). These IDs are disjoint from development, but the campaign and recording setup are shared. Both draws are balanced by design.
+- **Scope.** The additional low-confidence rule checks persistent center power relative to a low-side reference and an upper shoulder. It runs only in the existing native Highway 2 profile. Gain, filtering and normal in-band energy can imitate the pattern. The observed false positive counts cannot guarantee future performance. No IQ processing changed.
+
+Use the same pinned Highway 2 source as below. The manual RF replay workflow runs both the IQ and outdoor checks. For just the outdoor comparison run these commands in the beta 6 checkout.
+
+```sh
+git worktree add --detach ../satvuln-beta5 6793d16c8031c9fb3fa61cf1fe7e6d2c5390083a
+python3 tools/rf_benchmark.py --reserved --scanner ../satvuln-beta5 --highway ./fiot_highway2 > before.json
+python3 tools/rf_benchmark.py --reserved --compare before.json --highway ./fiot_highway2 > after.json
+```
+
+### Separate campaign · FIOT indoor test
+
+On the [FIOT laboratory recordings](https://github.com/FelixOtt94/FIOT_LC_laboratory/tree/2ae2c4d092db5a86de3ecdc058d8c3f2cbf97c26), the [independent test run](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52580799848) produced **70.37% accuracy** (171/243) and **55.56% recall** (90/162). There were **72 misses** and **0 false alarms among 81 clean records**. The small clean sample leaves uncertainty about false alarms in future use.
+
+| Interference label | Detected | Missed |
+| --- | ---: | ---: |
+| Noise | 9/38 | 29 |
+| Chirp | 16/16 | 0 |
+| Frequency hopper | 4/17 | 13 |
+| Modulated | 13/15 | 2 |
+| Multitone | 14/15 | 1 |
+| Pulsed | 12/39 | 27 |
+| Continuous wave | 20/20 | 0 |
+| Tone | 2/2 | 0 |
+
+**What was tested.** These are controlled measurements from a different campaign. The distributed FIOT arrays contain 512 × 243 RGB pixels, so the numeric Highway 2 dB rule cannot be evaluated directly. Beta 6 includes an optional offline RGB comparison in `satvuln.rf_rgb`. It compares frequency and time profiles and local patch extremes to a same-format reference. Beta 5 has no corresponding RGB score. The indoor run evaluates this new mode only. It gives no estimate of how the unmodified Highway 2 rule would transfer to a different receiver.
+
+**Separation.** From the official training list, 195 clean IDs set the median and robust spread. The maximum score on 128 other clean training IDs sets the alert threshold. No affected training examples were used. The official 243 test IDs are separate. Each contributes only crop 0, with class 0 counted as clean and classes 1–8 counted as affected. The decisions use no label or file ID. No thresholds were changed after scoring. Labels in the two campaigns have different meanings. Do not pool the results.
+
+**Reproduce.** Use the [independent replay workflow](../.github/workflows/rf-independent.yml) or extract the pinned archive's crop 0 files and run the commands below. The dashboard's numeric input route does not accept these RGB files.
+
+```sh
+python3 -m pip install numpy==2.2.6
+7z x -o./fiot GNSS_dataset/data_FIOT/data.7z '-ir!*_0.npy'
+python3 tools/fiot_replay.py GNSS_dataset ./fiot
+```
+
+The FIOT indoor dataset is credited to the authors of the [Indoor Spectrum & LC Laboratory Dataset](https://github.com/FelixOtt94/FIOT_LC_laboratory#references) and is published under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). No recordings or calibrated reference vectors are distributed here. Check permissions before commercial use. The [machine-readable scores](rf-beta6.json) preserve the run outputs.
+
 ## Beta 5 against [beta 4](https://github.com/Vinaysati/satvuln-scanner/commit/11c050d1a47c16226c0b5a158836462d68132a29)
 
 **Development replay only.** The receiver profile was adjusted after inspecting both outdoor splits, including false alarms from a rejected candidate. The short-window screen was developed using the same IQ excerpts. The table measures whether any operator notice appeared, including INFO. It cannot estimate independent field performance or spoofing identification accuracy.
