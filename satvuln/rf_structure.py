@@ -1,6 +1,9 @@
 """Structure summaries for a fixed RGB spectrogram palette."""
 
 
+LAG_FEATURES = 18
+
+
 def structure(image):
     import numpy as np
 
@@ -24,6 +27,8 @@ def structure(image):
         for lag in (1, 2, 4, 8):
             d = z[:, lag:] - z[:, :-lag]
             base.extend([d.std(axis=(0, 1)), np.abs(d).max(axis=(0, 1))])
+    # Keep the last 18 channel-wise lag energies together for a separate
+    # check of changes in the local smoothness of the spectrum.
     for lag in (1, 2, 8):
         for d in (x[lag:] - x[:-lag], x[:, lag:] - x[:, :-lag]):
             base.append((d*d).mean(axis=(0, 1)))

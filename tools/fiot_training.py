@@ -1,5 +1,6 @@
 """Compare fixed summary statistics on training data only."""
-from fiot_replay import split, Path, hashlib, sys
+from fiot_replay import split, Path, hashlib, sys, PROJECT
+sys.path.insert(0, str(PROJECT))
 from satvuln import rf_rgb
 from satvuln.rf_structure import structure
 import numpy as np
