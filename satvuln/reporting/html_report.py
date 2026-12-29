@@ -25,6 +25,12 @@ def render_html_report(result: ScanResult) -> str:
         "#ff4d6a" if score >= 80 else "#ff8c42" if score >= 60 else "#f7c948" if score >= 35 else "#38bdf8" if score >= 12 else "#34d399"
     )
 
+    mission = ""
+    if result.metadata.mission_checks:
+        records = "".join(
+            f"<li>File {row['file']} · {html.escape(row['segment'])} / {html.escape(row['control'])}"
+            f" · {html.escape(row['status'])}</li>" for row in result.metadata.mission_checks)
+        mission = f'<details class="card"><summary>Mission records · supplied evidence only</summary><ul>{records}</ul></details>'
     if rating == "UNASSESSED":
         ring_color = "#9aa9b6"
     return f"""<!DOCTYPE html>
@@ -176,6 +182,7 @@ def render_html_report(result: ScanResult) -> str:
     </div>
   </div>
 
+  {mission}
   <div class="controls">
     <div class="filters" id="sev-filters">
       <button class="btn active" data-sev="ALL">ALL ({len(result.findings)})</button>

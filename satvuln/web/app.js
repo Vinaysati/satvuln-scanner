@@ -135,7 +135,7 @@ function segmentArt(i){
 function segments(){
   const r=run(), m=meta();
   view.innerHTML=header('Mission segments',e(nameOf(r))+' · '+stamp(m)+' '+lab(m),newButton()+exportButton())+
-    `<div class="segment-intro">Review each control against a lab report. Scanner observations are listed separately. A review records your assessment and does not change risk scores.</div>
+    `<div class="segment-intro">Scan a .mission.json file to compare lab records with the supplied baseline. Automatic results and reviewer decisions are separate. A match applies only to those records.</div>
     ${m.files_partial||m.files_unassessed||m.findings_hidden||!m.files_inspected||m.files_skipped||m.min_severity!=='INFO'?
       '<div class="warn">Coverage or visible findings may be limited. '+button('scope','View scope',null,'link')+'</div>':''}
     <div class="segments-grid">${Review.segments.map((seg,i)=>{
@@ -144,8 +144,8 @@ function segments(){
         <h2>${seg.name} segment</h2><p>${seg.subtitle}</p>
         <small>${m.module_files?covered.length+' / '+seg.modules.length+' modules read files':'Module coverage unavailable'} · ${seg.controls.filter(([id])=>r.evidence.has(id)).length} / 5 records</small>
         ${seg.controls.map(c=>{
-          const {decision,related}=Review.assessment(r,c);
-          return `<button class="control-row" data-control="${c[0]}"><span>${c[1]}<small data-outcome="${decision}">${decision}${related.length?' · '+related.length+' related':''}</small></span>${icon('next')}</button>`;
+          const {decision,related,measured}=Review.assessment(r,c);
+          return `<button class="control-row" data-control="${c[0]}"><span>${c[1]}${measured?`<small data-outcome="${measured}">Records · ${measured}</small>`:''}<small data-outcome="${decision}">${measured&&decision==='No evidence'?'Manual review pending':decision}${related.length?' · '+related.length+' related':''}</small></span>${icon('next')}</button>`;
         }).join('')}
         <div class="actions">${portable?'':`<button class="btn" data-segment="${i}">${icon('play')} Scan ${seg.name.toLowerCase()} files</button>`}${i===1?'<button class="link" data-go="rf">RF lab</button>':''}</div>
         </article>`;
@@ -154,9 +154,9 @@ function segments(){
 function controlDialog(id){
   const r=run(), control=Review.controls.find(c=>c[0]===id);
   const [,label,hint,questions]=control;
-  const {values,related}=Review.assessment(r,control);
+  const {values,related,checks}=Review.assessment(r,control);
   const old=r.evidence.get(id);
-  dialog(label,`<p>${hint}</p><form id="control-form">
+  dialog(label,`${checks.map(row=>`<p class="mono">File ${row.file} · ${row.status} · ${row.differences??'Unknown'} differences</p>`).join('')}<p>${hint}</p><form id="control-form">
     <label>Evidence reference<input name="reference" maxlength="180" required value="${e(old?.reference)}" placeholder="Report ID and revision"></label>
     ${questions.map((q,i)=>`<label>${q}<select name="answer">${options(Review.answers,values[i])}</select></label>`).join('')}
     <label>Reviewer notes<textarea name="note" maxlength="1000">${e(old?.note)}</textarea></label>
@@ -199,6 +199,7 @@ function overview(){
     <div class="actions">${newButton()}${exportButton()}${!portable?button('import','Import','up','link subtle'):''}</div></div>
     </section>
     ${(!assessed||m.files_skipped||m.files_partial||m.notes?.length||m.min_severity!=='INFO')?`<div class="warn">${!assessed?'No inspected local files. ':''}${m.min_severity!=='INFO'?'Minimum severity '+e(m.min_severity||'unknown')+'. ':''}${e(m.notes?.join(' '))} ${button('scope','View scope',null,'link')}</div>`:''}
+    ${m.mission_checks?.length?`<div class="training">${icon('lab')} ${m.mission_checks.length} record checks · ${m.mission_checks.filter(c=>c.status==='GAP').length} gaps · ${m.mission_checks.filter(c=>c.status==='UNASSESSED').length} unassessed <button class="link" data-go="segments">View segments</button></div>`:''}
     <div class="metrics">
       <section class="card risk"><div class="card-head"><h2>Risk score</h2><button class="square" data-do="scope" title="Scoring and scope" aria-label="Scoring and scope">${icon('help')}</button></div>
         <div class="meter">${gauge(s.risk_score,level,assessed)}<b class="rating ${level}">${cap(level)}${assessed?' risk':''}</b></div>
@@ -387,6 +388,7 @@ async function download(fmt){
 function scanDialog(selected=boot.modules){
   dialog('New scan',`<form id="scan-form">
     <label>File or directory<input name="target" required placeholder="Example: examples/lab_mission" autocomplete="off" autofocus></label>
+    <small>For automatic policy checks, select a .mission.json record bundle. Firmware runs Space, Protocols runs Link and Ground station runs Ground.</small>
     <small>Use a relative path or an absolute path inside <code>${e(boot.workspace)}</code>. Choose a trusted local folder without symbolic links.</small>
     <div class="subhead">Assessment modules</div>
     <div class="two checks">${boot.modules.map(k=>`<label><input type="checkbox" name="modules" ${selected.includes(k)?"checked":""} value="${k}">${e(title(k))}</label>`).join('')}</div>

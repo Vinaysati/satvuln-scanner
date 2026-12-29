@@ -249,7 +249,7 @@ summary .severity{margin:0 8px}
 .control-row small{display:block;color:var(--quiet);font-size:12px;font-weight:400;margin-top:3px}
 .control-row svg{color:var(--quiet);flex:none}
 .control-row [data-outcome="Reviewed"]{color:var(--mint)}
-.control-row [data-outcome="Gap reported"],.control-row [data-outcome="Reconcile findings"],.PARTIAL{color:#ffc670}
+.control-row [data-outcome="GAP"],.control-row [data-outcome="UNASSESSED"],.control-row [data-outcome="Gap reported"],.control-row [data-outcome="Reconcile findings"],.PARTIAL{color:#ffc670}
 .segment .actions{margin-top:auto;padding-top:17px;flex-wrap:wrap}
 #control-form{margin-bottom:26px}
 @media(max-width:1260px){.bar nav{gap:16px}.bar{gap:21px}.bar .mode{display:none}}

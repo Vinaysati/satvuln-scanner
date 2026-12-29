@@ -1,0 +1,199 @@
+{
+  "synthetic": true,
+  "format": "satvuln-assurance-1",
+  "segments": {
+    "space": {
+      "firmware": {
+        "approved_sha256": "abababababababababababababababababababababababababababababababab",
+        "image_sha256": "abababababababababababababababababababababababababababababababab",
+        "analysis_sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "hardware": {
+        "recovery_limit_ms": 200,
+        "trials": [
+          {
+            "debug_enabled": false,
+            "recovery_ms": 135
+          }
+        ]
+      },
+      "apid": {
+        "approved": [
+          {
+            "apid": 104,
+            "handler": "lab-status"
+          }
+        ],
+        "observed": [
+          {
+            "apid": 104,
+            "handler": "lab-status"
+          }
+        ]
+      },
+      "source": {
+        "version": "2.1.0",
+        "runs": [
+          {
+            "invocations": [
+              {
+                "executionSuccessful": true
+              }
+            ],
+            "results": []
+          }
+        ]
+      },
+      "dictionary": {
+        "approved_revision": "rev-3",
+        "revision": "rev-3",
+        "commands": [
+          {
+            "apid": 104,
+            "id": 1,
+            "min_bytes": 6,
+            "max_bytes": 48
+          }
+        ]
+      }
+    },
+    "link": {
+      "frames": [
+        {
+          "protocol": "AX.25",
+          "expected_bytes": 63,
+          "observed_bytes": 63,
+          "integrity_ok": true
+        },
+        {
+          "protocol": "CCSDS",
+          "expected_bytes": 21,
+          "observed_bytes": 21,
+          "integrity_ok": true
+        }
+      ],
+      "commands": [
+        {
+          "accepted": false,
+          "authorized": false,
+          "logged": true
+        }
+      ],
+      "keys": {
+        "as_of": "2026-02-02",
+        "records": [
+          {
+            "valid_from": "2026-01-01",
+            "expires": "2026-07-01",
+            "revoked": false,
+            "authentication_required": true
+          }
+        ]
+      },
+      "freshness": {
+        "max_age_ms": 500,
+        "accepted": [
+          {
+            "session": "demo",
+            "counter": 10,
+            "age_ms": 65
+          },
+          {
+            "session": "demo",
+            "counter": 11,
+            "age_ms": 100
+          }
+        ]
+      },
+      "channel": {
+        "latency_limit_ms": 350,
+        "loss_limit_percent": 1,
+        "measurements": [
+          {
+            "sent": 100,
+            "received": 99,
+            "latency_ms": 170
+          }
+        ]
+      }
+    },
+    "ground": {
+      "client": {
+        "approved_version": "3.2",
+        "installed_version": "3.2",
+        "approved_sha256": "abababababababababababababababababababababababababababababababab",
+        "installed_sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "api": {
+        "openapi": "3.0.3",
+        "components": {
+          "securitySchemes": {
+            "station": {
+              "type": "http",
+              "scheme": "bearer"
+            }
+          }
+        },
+        "security": [
+          {
+            "station": []
+          }
+        ],
+        "paths": {
+          "/status": {
+            "get": {
+              "responses": {
+                "200": {
+                  "description": "OK"
+                }
+              }
+            }
+          }
+        }
+      },
+      "orbit": {
+        "line1": "1 25544U 98067A   26001.50000000  .00016717  00000-0  29812-3 0  9991",
+        "line2": "2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537",
+        "source": "lab",
+        "approved_source": "lab",
+        "catalog_id": "25544",
+        "as_of": "2026-01-02",
+        "max_age_days": 3
+      },
+      "network": {
+        "allowed": [
+          {
+            "from": "lab",
+            "to": "archive",
+            "transport": "tcp",
+            "port": 443
+          }
+        ],
+        "observed": [
+          {
+            "from": "lab",
+            "to": "archive",
+            "transport": "tcp",
+            "port": 443
+          }
+        ]
+      },
+      "inventory": {
+        "approved": [
+          {
+            "name": "demo",
+            "version": "1.0.0",
+            "sha256": "abababababababababababababababababababababababababababababababab"
+          }
+        ],
+        "installed": [
+          {
+            "name": "demo",
+            "version": "1.0.0",
+            "sha256": "abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      }
+    }
+  }
+}

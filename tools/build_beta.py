@@ -38,6 +38,8 @@ Local assessment and review
 3. The browser opens on a local address. Keep the terminal open.
    Start in History to compare two synthetic lab assessments.
    Select a finding and save a review. Export a review file before closing.
+   Scan lab.mission.json to run the 15 synthetic policy comparisons.
+   See MISSION_RECORDS.md for the input format and scope.
    Stop the local process with Ctrl+C.
 
 The GUI defaults to the extracted folder. To select an existing trusted project
@@ -69,6 +71,8 @@ def build(destination: Path):
             "raise SystemExit(main(sys.argv[1:] or ['gui', '--port', '0']))\n", encoding="utf-8")
         app = package / "SatVulnScan.pyz"
         zipapp.create_archive(stage, app, compressed=True)
+        shutil.copyfile(ROOT / "examples/assurance/lab.mission.json", package / "lab.mission.json")
+        shutil.copyfile(ROOT / "docs/MISSION_RECORDS.md", package / "MISSION_RECORDS.md")
         for doc in ("LICENSE", "PRODUCT_AUDIT.md"):
             shutil.copyfile(ROOT / doc, package / doc)
         (package / "Launch.command").write_bytes(LAUNCH.encode())

@@ -118,12 +118,21 @@ def capture(url: str, output: Path):
         expect(page.locator("h1")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert not errors, errors
-        print("Desktop checks and mobile width check passed.")
+        page.locator('.hero [data-do="scan"]').click()
+        page.locator('#scan-form [name="target"]').fill("trial.mission.json")
+        page.locator('#submit-scan').click()
+        expect(page.locator('.training').first).to_contain_text("15 record checks")
+        page.locator('.training [data-go="segments"]').click()
+        expect(page.locator('[data-outcome="MATCH"]')).to_have_count(15)
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert not errors, errors
+        print("Desktop, mobile width and automatic mission checks passed.")
         browser.close()
 
 
 def main():
     with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "trial.mission.json").write_bytes((ROOT / "examples/assurance/lab.mission.json").read_bytes())
         rng = random.Random(812)
         Path(folder, "trial.cs8").write_bytes(bytes(int(rng.gauss(0, 12)) % 256 for _ in range(32768)))
         server, _ = create_server(port=0, workspace=folder)

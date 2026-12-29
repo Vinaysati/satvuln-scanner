@@ -229,3 +229,22 @@ test('segment panels support combined or independent local scans and offline rev
     }
   }
 });
+
+test('automated records persist separately from decisions and reject inconsistent data',()=>{
+  const report=lab().report;
+  const row={file:1,segment:'space',control:'apid',status:'GAP',differences:1};
+  report.metadata.mission_checks=[row];
+  const run=R.parse(report);
+  const c=R.controls.find(control=>control[0]==='apid');
+  assert.equal(R.assessment(run,c).measured,'GAP');
+  assert.equal(R.assessment(run,c).decision,'No evidence');
+  run.evidence.set('apid',{answers:['Yes','Yes'],reference:'Lab 1',note:''});
+  const reopened=R.parse(JSON.parse(R.serialize(run)));
+  assert.equal(R.assessment(reopened,c).measured,'GAP');
+  assert.match(R.brief(reopened),/GAP · 1/);
+  row.status='MATCH';
+  assert.throws(()=>R.parse(report),/valid SatVulnScan/);
+  row.differences=0;
+  row.segment='ground';
+  assert.throws(()=>R.parse(report),/valid SatVulnScan/);
+});

@@ -91,6 +91,7 @@ def render_sarif_report(result: ScanResult) -> str:
                     "min_severity": result.metadata.min_severity,
                     "files_skipped": result.metadata.files_skipped,
                     "captures_unassessed": result.metadata.captures_unassessed,
+                    "mission_checks": result.metadata.mission_checks,
                     "files_unassessed": result.metadata.files_unassessed,
                     "findings_hidden": result.metadata.findings_hidden,
                     "files_partial": result.metadata.files_partial,

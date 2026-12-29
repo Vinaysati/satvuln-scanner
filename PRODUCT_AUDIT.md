@@ -1,8 +1,14 @@
-# SatVulnScan Pro 3.1 beta 4 · Product audit
+# SatVulnScan Pro 3.1 beta 5 · Product audit
 
 **Decision | Local pilot with synthetic or approved test data. Hold general availability.**
 
 Initial review on 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db464177fecf4c4b8d98dd137bc`. The review covers product behavior, source code, report handling, the local web service and distribution. This is a code and workflow review. It does not establish detection accuracy, standards compliance or resistance to hostile workloads.
+
+## Beta 5 verification · 29 December 2026
+
+The [15 local comparisons](docs/MISSION_RECORDS.md) have synthetic match, gap and missing-input tests. Records may be incomplete, incorrect or supplied by the same party as the policy. No procedure in a lab is certified by matching these records. The control comparisons do not alter or exercise live equipment.
+
+The [offline RF development replay](docs/RF_BENCHMARK.md) uses the same recordings that informed calibration. It checks for operator notices, including spectral imbalance on short IQ recordings. It does not measure system security or independently identify spoofing. Validate new receivers and operating conditions separately.
 
 ## Beta 4 verification · 29 December 2026
 

@@ -47,9 +47,19 @@ These screenshots show the 3.1 beta 4 synthetic lab in Chrome. Select any image 
 | **Compare assessments** | **Explore the RF lab** |
 | [![Comparison showing 34 recurring observations and 11 absent after a configuration change](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Synthetic receiver spectrum, noise floor trend and reference comparison](docs/screenshots/rf-lab.png)](docs/screenshots/rf-lab.png) |
 
-## Three mission segments in 3.1 beta 4
+## Automated mission checks in 3.1 beta 5
 
-Open **Segments** to review 15 controls across an assessment. Each card can preselect local modules for a new scan. Use **New scan** with all seven modules for one combined report.
+Run **New scan** on [examples/assurance/lab.mission.json](examples/assurance/lab.mission.json). The synthetic bundle covers all 15 comparisons. Open **Segments** for automatic results. A separate optional review can be saved without changing the measured result.
+
+```sh
+python3 -m satvuln scan examples/assurance/lab.mission.json --json mission-results.json --fail-on MEDIUM
+```
+
+Use the [input guide](docs/MISSION_RECORDS.md) to supply your own records. Each comparison reports MATCH, GAP or UNASSESSED. The checks process offline records including SARIF results, OpenAPI 3 declarations, command acceptance logs, channel measurements, TLE records and zone flows. They do not perform live tests or independently verify records supplied by a lab.
+
+### Three mission segments
+
+Each card can preselect local modules for a new scan. Use **New scan** with all seven modules for one combined report.
 
 | Segment | Local file modules | Evidence to review |
 | --- | --- | --- |
@@ -57,7 +67,7 @@ Open **Segments** to review 15 controls across an assessment. Each card can pres
 | Link | Protocol, capture and RF configuration | Frame conformance, command authorization, key policy, freshness, RF and hardware-in-the-loop reports |
 | Ground | Station settings, supply chain and source | Client builds, API policy, TLE provenance, segmentation, component inventory |
 
-The cards link related observations in the current report. A file read by a module does not establish control coverage. Record a report reference and answer the two criteria for each control. **Reviewed** means the reviewer answered yes twice with a reference. Related findings still require reconciliation. Hardware, protocol testing and disassembly reports come from external labs. The workspace does not perform those procedures. Use **RF lab** separately for recorded IQ.
+The cards link related observations in the current report. A file read by a module does not establish control coverage. Record a report reference and answer the two criteria for each control. **Reviewed** is a manual decision and can coexist with a measured gap. Related findings still require reconciliation. Hardware, protocol testing and disassembly reports come from external labs. The workspace does not perform those procedures. Use **RF lab** separately for recorded IQ.
 
 Export **Review file** to preserve evidence in JSON. The executive summary includes counts only. Keep references and notes free of secrets.
 

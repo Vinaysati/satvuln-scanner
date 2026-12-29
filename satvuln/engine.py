@@ -11,6 +11,7 @@ from typing import Iterable, List, Optional, Set, Tuple
 from satvuln.integrations import run_integrations
 from satvuln.intel import query_osv_batch
 from satvuln.models import Finding, ScanMetadata, ScanResult, Severity
+from satvuln.scanners.assurance import assess
 from satvuln.scanners.firmware_audit import FIRMWARE_EXTENSIONS, scan_firmware_file
 from satvuln.scanners.fsw_sast import SAST_EXTENSIONS, scan_fsw_source
 from satvuln.scanners.ground_segment import (
@@ -150,6 +151,33 @@ def run_scan(
             name_low = file_path.name.lower()
             file_bytes = 0
             partial = False
+            if name_low.endswith(".mission.json"):
+                # The record bundle can contain policy and measurements with
+                # opposite values. Do not scan it again as generic configuration.
+                try:
+                    checks, gaps, size, synthetic = assess(file_path, enabled)
+                    metadata.synthetic |= synthetic
+                except (ValueError, OSError, RecursionError):
+                    checks, gaps, size = [], [], 0
+                for row in checks:
+                    row["file"] = metadata.files_seen
+                metadata.mission_checks.extend(checks)
+                all_findings.extend(gaps)
+                assessed = sum(row["status"] != "UNASSESSED" for row in checks)
+                if assessed:
+                    metadata.files_inspected += 1
+                    metadata.bytes_inspected += size
+                else:
+                    metadata.files_skipped += 1
+                if not assessed or assessed < len(checks):
+                    if assessed:
+                        metadata.files_partial += 1
+                    else:
+                        metadata.files_unassessed += 1
+                    if metadata.files_partial + metadata.files_unassessed <= 10:
+                        metadata.notes.append(f"Incomplete mission records in file {metadata.files_seen}. "
+                                              "Check the schema and module selection.")
+                continue
             manifest = None
             if suffix == ".json" and "supply_chain" in enabled:
                 try:
@@ -252,7 +280,7 @@ def run_scan(
                 "unsupported or over-limit capture. No usable payload was assessed for those files."
             )
         if metadata.files_partial:
-            metadata.notes.append(f"{metadata.files_partial} files had only a prefix inspected. Check source and firmware limits.")
+            metadata.notes.append(f"{metadata.files_partial} files had incomplete coverage. Check input records and file limits.")
         if not metadata.files_inspected:
             metadata.notes.append("No local file content was inspected. Check your scope and selected modules.")
 

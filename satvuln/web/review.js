@@ -47,11 +47,15 @@ const Review = (() => {
     const [id,,,questions,pattern]=control;
     const record=run.evidence.get(id);
     const related=[];
-    if(pattern)run.report.findings.forEach((f,i)=>{if(pattern.test(f.id))related.push(i);});
+    run.report.findings.forEach((f,i)=>{
+      if(pattern?.test(f.id)||f.id==='SAT-LAB-'+id.toUpperCase())related.push(i);
+    });
+    const checks=(run.report.metadata.mission_checks||[]).filter(row=>row.control===id);
+    const measured=['GAP','UNASSESSED','MATCH'].find(status=>checks.some(row=>row.status===status));
     const values=record?.answers||questions.map(()=>'Unknown');
     const decision=values.includes('No')?'Gap reported':!record?.reference.trim()?'No evidence':
       values.includes('Unknown')?'Incomplete':related.length?'Reconcile findings':'Reviewed';
-    return {related,decision,values};
+    return {related,decision,values,measured,checks};
   }
   const labels = {
     fsw_sast:'Source review', ground_segment:'Ground station', protocol_audit:'Protocols', pcap_audit:'Packet capture',
@@ -149,6 +153,15 @@ const Review = (() => {
     }
     if(m.module_files!==undefined && (!m.module_files || typeof m.module_files!=='object' ||
        Array.isArray(m.module_files) || !Object.values(m.module_files).every(nat)))fail();
+    if(m.mission_checks!==undefined){
+      if(!Array.isArray(m.mission_checks)||m.mission_checks.length>75000)fail();
+      for(const row of m.mission_checks){
+        if(!row||!nat(row.file)||!row.file||!segments.some(s=>s.name.toLowerCase()===row.segment&&
+           s.controls.some(c=>c[0]===row.control)))fail();
+        if(row.status==='UNASSESSED'?row.differences!==null:
+           !nat(row.differences)||row.status!==(row.differences?'GAP':'MATCH'))fail();
+      }
+    }
     const evidence=new Map();
     if(wrapped && input.evidence!==undefined){
       if(!Array.isArray(input.evidence)||input.evidence.length>controls.length)fail();
@@ -196,6 +209,8 @@ const Review = (() => {
       ...levels.map(l=>'- '+l+' · '+count[l]),'','## Review progress','',
       ...stages.map(stage=>'- '+stage+' · '+f.filter((_,i)=>(run.reviews.get(i)?.stage||'Open')===stage).length),
       '', '## Lab evidence','',
+      ...['MATCH','GAP','UNASSESSED'].map(status=>'- '+status+' · '+(m.mission_checks||[]).filter(row=>row.status===status).length),
+      '',
       ...segments.map(seg=>'- '+seg.name+' · '+seg.controls.filter(([id])=>run.evidence.has(id)).length+
         ' of 5 records · '+seg.controls.filter(c=>assessment(run,c).decision==='Gap reported').length+' reported gaps'),
       '', 'These are scanner observations. Validate the evidence and scope before making a release decision.',''];

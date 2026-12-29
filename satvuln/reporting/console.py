@@ -59,6 +59,10 @@ def render_console_report(
         f"  Inspected       : {meta.files_inspected} file(s), {meta.bytes_inspected:,} bytes ({meta.duration_ms:.1f} ms)"
     )
 
+    if meta.mission_checks:
+        lines.append("  Mission records · supplied evidence only")
+        for check in meta.mission_checks:
+            lines.append(f"  File {check['file']} · {check['segment']}.{check['control']} · {check['status']}")
     rating_color = result.risk_rating if result.risk_rating in COLORS else "OK"
     if result.risk_rating in ("PARTIAL", "MODERATE"):
         rating_color = "MEDIUM"

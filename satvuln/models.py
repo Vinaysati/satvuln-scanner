@@ -104,6 +104,7 @@ class ScanMetadata:
     captures_unassessed: int = 0
     files_unassessed: int = 0
     findings_hidden: int = 0
+    mission_checks: List[Dict[str, Any]] = field(default_factory=list)
     module_files: Dict[str, int] = field(default_factory=dict)
     synthetic: bool = False
 
