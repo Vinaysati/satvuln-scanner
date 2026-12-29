@@ -1,9 +1,9 @@
-name: Independent RF replay
+name: FIOT training diagnostics
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, rf/fiot-beta7]
     paths:
       - .github/workflows/rf-independent.yml
       - tools/fiot_replay.py
@@ -36,9 +36,4 @@ jobs:
           python -m unittest discover -s tests -p test_rf_rgb.py
           data=measurements/GNSS_dataset
           7z x -y -bso0 "-o$RUNNER_TEMP/fiot" "$data/data_FIOT/data.7z" '-ir!*_0.npy'
-          python tools/fiot_replay.py "$data" "$RUNNER_TEMP/fiot" | tee fiot.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: fiot-scores
-          path: fiot.json
-          if-no-files-found: error
+          python tools/fiot_training.py "$data" "$RUNNER_TEMP/fiot"
