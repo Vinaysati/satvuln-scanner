@@ -1,5 +1,61 @@
 # RF comparison · 29 December 2026
 
+## Beta 7 · FIOT indoor replay
+
+The optional supervised RGB mode recovered **56 of 72 previously missed recordings**. On the [same 243 test IDs](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52583086844), both versions left all 81 clean examples clear. Each recording counts once.
+
+| Measure | Beta 6 | Beta 7 supervised |
+| --- | ---: | ---: |
+| Accuracy | 70.37% | 93.42% |
+| Recall | 55.56% | 90.12% |
+| Affected recordings flagged | 90/162 | 146/162 |
+| Misses | 72 | 16 |
+| False alarms | 0/81 | 0/81 |
+
+| FIOT label | Previously detected | Now detected | Remaining misses |
+| --- | ---: | ---: | ---: |
+| Noise | 9/38 | 32/38 | 6 |
+| Chirp | 16/16 | 16/16 | 0 |
+| Frequency hopper | 4/17 | 11/17 | 6 |
+| Modulated | 13/15 | 13/15 | 2 |
+| Multitone | 14/15 | 15/15 | 0 |
+| Pulsed | 12/39 | 37/39 | 2 |
+| Continuous wave | 20/20 | 20/20 | 0 |
+| Tone | 2/2 | 2/2 | 0 |
+
+### How the comparison works
+
+Each version starts with the original RGB distance check. In supervised mode, a recording with no initial notice gets a second assessment. The model measures changes over time at three frequency resolutions, modulation energy and short-range spectral and temporal differences. A strong vote adds a review notice. A lower vote above 80% also needs a lag score above 1.25 times the clean calibration maximum. Neither path can cancel a previous notice. The tree vote does not estimate attack probability.
+
+The 256-tree Extra Trees classifier uses 195 clean and 555 affected **training** IDs. The remaining 128 clean training IDs set the reference ceiling and check the vote limit. A strong vote must exceed both 90% and the maximum clean calibration vote plus 10 percentage points. [Training comparisons](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52582509331) included five-fold validation. The official test IDs were excluded from fitting and calibration. Only crop 0 is used throughout. Test labels and filenames never enter the classifier.
+
+This is a repeat evaluation on the known FIOT split. Beta 6 error categories guided development. Results may change with the palette, hardware, environment or mix of interference classes. The zero observed false alarm count covers 81 clean test recordings. It does not guarantee zero future false alarms. The FIOT dataset has [non-commercial licensing terms](https://github.com/FelixOtt94/FIOT_LC_laboratory#license). This repository distributes neither recordings nor fitted parameters.
+
+### Other regression checks
+
+| Input | Accuracy, both versions | Misses, both | False alarms, both |
+| --- | ---: | ---: | ---: |
+| Highway 2 development, 384 files | 94.79% | 18 | 2/192 |
+| Highway 2 additional draw, 160 files | 92.50% | 11 | 1/80 |
+| LINKS, 96 short IQ windows | 100% | 0 | 0/24 |
+| Tampere SS-33, 24 short IQ windows | 100% | 0 | 0/12 |
+
+The [paired Highway 2 replay](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52582628936) uses the native numeric profile. Both local IQ runs also left all 121 extra clean windows clear. Adjacent windows from a handful of source recordings are correlated. The IQ and numeric profiles do not use the FIOT classifier.
+
+### Reproduce the FIOT comparison
+
+Use Python 3.12, the [pinned FIOT archive and split files](https://github.com/FelixOtt94/FIOT_LC_laboratory/tree/2ae2c4d092db5a86de3ecdc058d8c3f2cbf97c26/GNSS_dataset) under `GNSS_dataset` and the following commands from the repository root. The optional supervised mode trains locally on every run. Omit `--supervised` for the original reference-only method. Both modes are offline Python tools.
+
+```sh
+python3 -m pip install numpy==2.2.6 scikit-learn==1.6.1
+git worktree add --detach ../satvuln-beta6 ff7418f8e4dee9a2e1a9e99fd9c09a12357fbaab
+7z x -o./fiot GNSS_dataset/data_FIOT/data.7z '-ir!*_0.npy'
+python3 tools/fiot_replay.py GNSS_dataset ./fiot --scanner ../satvuln-beta6 --save-decisions before.json
+python3 tools/fiot_replay.py GNSS_dataset ./fiot --supervised --compare-decisions before.json
+```
+
+The comparison fails if any previously correct decision regresses, including a newly flagged clean recording. [Machine-readable results](rf-beta7.json) include the confusion matrices and per-class counts.
+
 ## Beta 6 · Offline interference screening
 
 A positive prediction means that a recording raised at least one review notice. The measurements below concern RF interference labels. They do not confirm an attack or a satellite vulnerability.

@@ -1,0 +1,422 @@
+{
+  "code": "eaa87f7078c5aa3b65c8ad4df634a42644db2277",
+  "fiot_run": 52583086844,
+  "fiot_results": [
+    {
+      "version": "3.1.0b6",
+      "mode": "FIOT indoor RGB",
+      "reference": 195,
+      "calibration": 128,
+      "threshold": 10.503418395020581,
+      "crop": 0,
+      "classes": {
+        "0": {
+          "samples": 81,
+          "notices": 0
+        },
+        "1": {
+          "samples": 38,
+          "notices": 9
+        },
+        "2": {
+          "samples": 16,
+          "notices": 16
+        },
+        "3": {
+          "samples": 17,
+          "notices": 4
+        },
+        "4": {
+          "samples": 15,
+          "notices": 13
+        },
+        "5": {
+          "samples": 15,
+          "notices": 14
+        },
+        "6": {
+          "samples": 39,
+          "notices": 12
+        },
+        "7": {
+          "samples": 20,
+          "notices": 20
+        },
+        "8": {
+          "samples": 2,
+          "notices": 2
+        }
+      },
+      "tp": 90,
+      "fn": 72,
+      "fp": 0,
+      "tn": 81,
+      "accuracy": 0.703704,
+      "recall": 0.555556,
+      "fpr": 0
+    },
+    {
+      "version": "3.1.0b7",
+      "mode": "FIOT indoor RGB",
+      "reference": 195,
+      "calibration": 128,
+      "threshold": 10.503418395020581,
+      "crop": 0,
+      "classes": {
+        "0": {
+          "samples": 81,
+          "notices": 0
+        },
+        "1": {
+          "samples": 38,
+          "notices": 32
+        },
+        "2": {
+          "samples": 16,
+          "notices": 16
+        },
+        "3": {
+          "samples": 17,
+          "notices": 11
+        },
+        "4": {
+          "samples": 15,
+          "notices": 13
+        },
+        "5": {
+          "samples": 15,
+          "notices": 15
+        },
+        "6": {
+          "samples": 39,
+          "notices": 37
+        },
+        "7": {
+          "samples": 20,
+          "notices": 20
+        },
+        "8": {
+          "samples": 2,
+          "notices": 2
+        }
+      },
+      "tp": 146,
+      "fn": 16,
+      "fp": 0,
+      "tn": 81,
+      "accuracy": 0.934156,
+      "recall": 0.901235,
+      "fpr": 0,
+      "affected_training": 555,
+      "vote_limit": 0.9,
+      "lag_limit": 13.908149682244137,
+      "recovered": 56
+    }
+  ],
+  "highway_run": 52582628936,
+  "highway_results": [
+    {
+      "version": "3.1.0b6",
+      "highway": {
+        "original": {
+          "tp": 115,
+          "fn": 13,
+          "fp": 2,
+          "tn": 126,
+          "accuracy": 0.941406,
+          "recall": 0.898438,
+          "fpr": 0.015625,
+          "classes": {
+            "0": {
+              "samples": 44,
+              "notices": 0
+            },
+            "1": {
+              "samples": 24,
+              "notices": 2
+            },
+            "2": {
+              "samples": 59,
+              "notices": 0
+            },
+            "3": {
+              "samples": 1,
+              "notices": 0
+            },
+            "4": {
+              "samples": 21,
+              "notices": 13
+            },
+            "5": {
+              "samples": 34,
+              "notices": 34
+            },
+            "6": {
+              "samples": 39,
+              "notices": 34
+            },
+            "7": {
+              "samples": 19,
+              "notices": 19
+            },
+            "8": {
+              "samples": 15,
+              "notices": 15
+            }
+          }
+        },
+        "additional": {
+          "tp": 59,
+          "fn": 5,
+          "fp": 0,
+          "tn": 64,
+          "accuracy": 0.960938,
+          "recall": 0.921875,
+          "fpr": 0,
+          "classes": {
+            "0": {
+              "samples": 19,
+              "notices": 0
+            },
+            "1": {
+              "samples": 14,
+              "notices": 0
+            },
+            "2": {
+              "samples": 31,
+              "notices": 0
+            },
+            "4": {
+              "samples": 14,
+              "notices": 10
+            },
+            "5": {
+              "samples": 17,
+              "notices": 17
+            },
+            "6": {
+              "samples": 15,
+              "notices": 14
+            },
+            "7": {
+              "samples": 10,
+              "notices": 10
+            },
+            "8": {
+              "samples": 8,
+              "notices": 8
+            }
+          }
+        },
+        "reserved": {
+          "tp": 69,
+          "fn": 11,
+          "fp": 1,
+          "tn": 79,
+          "accuracy": 0.925,
+          "recall": 0.8625,
+          "fpr": 0.0125,
+          "classes": {
+            "0": {
+              "samples": 34,
+              "notices": 0
+            },
+            "1": {
+              "samples": 16,
+              "notices": 0
+            },
+            "2": {
+              "samples": 30,
+              "notices": 1
+            },
+            "4": {
+              "samples": 9,
+              "notices": 5
+            },
+            "5": {
+              "samples": 21,
+              "notices": 21
+            },
+            "6": {
+              "samples": 30,
+              "notices": 26
+            },
+            "7": {
+              "samples": 11,
+              "notices": 11
+            },
+            "8": {
+              "samples": 9,
+              "notices": 6
+            }
+          }
+        }
+      }
+    },
+    {
+      "version": "3.1.0b7",
+      "highway": {
+        "original": {
+          "tp": 115,
+          "fn": 13,
+          "fp": 2,
+          "tn": 126,
+          "accuracy": 0.941406,
+          "recall": 0.898438,
+          "fpr": 0.015625,
+          "classes": {
+            "0": {
+              "samples": 44,
+              "notices": 0
+            },
+            "1": {
+              "samples": 24,
+              "notices": 2
+            },
+            "2": {
+              "samples": 59,
+              "notices": 0
+            },
+            "3": {
+              "samples": 1,
+              "notices": 0
+            },
+            "4": {
+              "samples": 21,
+              "notices": 13
+            },
+            "5": {
+              "samples": 34,
+              "notices": 34
+            },
+            "6": {
+              "samples": 39,
+              "notices": 34
+            },
+            "7": {
+              "samples": 19,
+              "notices": 19
+            },
+            "8": {
+              "samples": 15,
+              "notices": 15
+            }
+          }
+        },
+        "additional": {
+          "tp": 59,
+          "fn": 5,
+          "fp": 0,
+          "tn": 64,
+          "accuracy": 0.960938,
+          "recall": 0.921875,
+          "fpr": 0,
+          "classes": {
+            "0": {
+              "samples": 19,
+              "notices": 0
+            },
+            "1": {
+              "samples": 14,
+              "notices": 0
+            },
+            "2": {
+              "samples": 31,
+              "notices": 0
+            },
+            "4": {
+              "samples": 14,
+              "notices": 10
+            },
+            "5": {
+              "samples": 17,
+              "notices": 17
+            },
+            "6": {
+              "samples": 15,
+              "notices": 14
+            },
+            "7": {
+              "samples": 10,
+              "notices": 10
+            },
+            "8": {
+              "samples": 8,
+              "notices": 8
+            }
+          }
+        },
+        "reserved": {
+          "tp": 69,
+          "fn": 11,
+          "fp": 1,
+          "tn": 79,
+          "accuracy": 0.925,
+          "recall": 0.8625,
+          "fpr": 0.0125,
+          "classes": {
+            "0": {
+              "samples": 34,
+              "notices": 0
+            },
+            "1": {
+              "samples": 16,
+              "notices": 0
+            },
+            "2": {
+              "samples": 30,
+              "notices": 1
+            },
+            "4": {
+              "samples": 9,
+              "notices": 5
+            },
+            "5": {
+              "samples": 21,
+              "notices": 21
+            },
+            "6": {
+              "samples": 30,
+              "notices": 26
+            },
+            "7": {
+              "samples": 11,
+              "notices": 11
+            },
+            "8": {
+              "samples": 9,
+              "notices": 6
+            }
+          }
+        }
+      }
+    }
+  ],
+  "local_iq_replay": {
+    "versions": [
+      "3.1.0b6",
+      "3.1.0b7"
+    ],
+    "identical": true,
+    "windows": {
+      "LINKS_default": {
+        "tp": 72,
+        "fn": 0,
+        "fp": 0,
+        "tn": 24
+      },
+      "SS33_default": {
+        "tp": 12,
+        "fn": 0,
+        "fp": 0,
+        "tn": 12
+      },
+      "control_default": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 121
+      }
+    }
+  }
+}
