@@ -29,25 +29,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Validate FIOT archive format on a training example
+      - name: Replay the official test split once per recording
         shell: bash
         run: |
           python -m pip install --only-binary=:all: numpy==2.2.6
-          cd measurements/GNSS_dataset
-          find . -iname '*.7z*' -printf '%p %s\n'
-          mkdir "$RUNNER_TEMP/fiot"
-          while IFS= read -r -d '' file; do
-            7z x -y -bso0 "-o$RUNNER_TEMP/fiot" "$file"
-          done < <(find . -type f \( -iname '*.7z' -o -iname '*.7z.001' \) ! -iname '*_LC*' -print0)
-          python - <<'PY'
-          from pathlib import Path
-          import os, numpy as np
-          root = Path(os.environ['RUNNER_TEMP']) / 'fiot'
-          sample = Path(Path('train_FIOT.txt').read_text().split()[0]).name
-          paths = list(root.rglob(sample))
-          print('Examples', [str(p.relative_to(root)) for p in list(root.rglob('*.npy'))[:3]])
-          assert len(paths) == 1
-          a = np.load(paths[0], allow_pickle=False)
-          print('Training array', a.dtype, a.shape, np.percentile(a, [0, 25, 50, 75, 100]))
-          assert a.ndim == 2 and np.isfinite(a).all()
-          PY
+          python -m unittest discover -s tests -p test_rf_rgb.py
+          data=measurements/GNSS_dataset
+          7z x -y -bso0 "-o$RUNNER_TEMP/fiot" "$data/data_FIOT/data.7z" '-ir!*_0.npy'
+          python tools/fiot_replay.py "$data" "$RUNNER_TEMP/fiot" | tee fiot.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fiot-scores
+          path: fiot.json
+          if-no-files-found: error
