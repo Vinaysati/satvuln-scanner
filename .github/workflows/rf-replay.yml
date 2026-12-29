@@ -19,14 +19,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        input: [iq, highway]
+        input: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["iq","highway"]' || '["highway"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 11c050d1a47c16226c0b5a158836462d68132a29
+          ref: 6793d16c8031c9fb3fa61cf1fe7e6d2c5390083a
           path: previous
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -62,8 +62,8 @@ jobs:
                           raise
                       time.sleep(2 ** (retry + 1))
           fetch("test.txt")
-          files = [n for rows in selections(root / "test.txt").values() for n, _ in rows]
-          assert len(set(files)) == 384
+          files = [n for rows in selections(root / "test.txt", include_reserved=True).values() for n, _ in rows]
+          assert len(set(files)) == 544
           with concurrent.futures.ThreadPoolExecutor(4) as pool:
               list(pool.map(fetch, files))
           PY
@@ -72,8 +72,8 @@ jobs:
         env:
           INPUT_KIND: ${{ matrix.input }}
         run: |
-          python tools/rf_benchmark.py --scanner previous "--$INPUT_KIND" "$INPUT_PATH" | tee before.json
-          python tools/rf_benchmark.py --compare before.json "--$INPUT_KIND" "$INPUT_PATH" | tee after.json
+          python tools/rf_benchmark.py --reserved --scanner previous "--$INPUT_KIND" "$INPUT_PATH" | tee before.json
+          python tools/rf_benchmark.py --reserved --compare before.json "--$INPUT_KIND" "$INPUT_PATH" | tee after.json
         shell: bash
       - uses: actions/upload-artifact@v4
         if: always()

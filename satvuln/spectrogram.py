@@ -46,13 +46,22 @@ def receiver_review(spectra):
     left, right = centered_power(32), centered_power(384)
     norm = math.sqrt(sum(x*x for x in left) * sum(x*x for x in right))
     coherence = sum(x*y for x, y in zip(left, right)) / norm if norm > 1e-10 else 0
+    # A weak persistent central peak can be hidden by unequal sidebands.
+    # Require support relative to both the low-side reference and the
+    # upper inner shoulder. Pooling in time rejects brief excursions.
+    center = median(profile[252:260])
+    low_margin = center - median(profile[32:128])
+    upper_margin = center - median(profile[288:320])
     # Empirical limits for this receiver family and gain convention only.
     method = None
     if (level > -24 and tilt > 6.5) or (level > -20 and tilt > 5):
         method = "high-level-tilt"
     elif level > -20.5 and -4 < tilt < 0 and coherence > 0.2:
         method = "coupled-sidebands"
+    elif level > -19 and -4 < tilt < 0 and low_margin >= 1.1 and upper_margin >= 0.25:
+        method = "persistent-center"
     return dict(status="review" if method else "no-pattern", method=method,
+                low_margin_db=round(low_margin, 3), upper_margin_db=round(upper_margin, 3),
                 level_db=round(level, 3), tilt_db=round(tilt, 3), correlation=round(coherence, 3))
 
 

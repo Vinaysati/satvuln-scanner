@@ -33,6 +33,26 @@ class Screening(unittest.TestCase):
             row[384:480] = [-17+i/100] * 96
         self.assertEqual(receiver_review(blocks)["method"], "coupled-sidebands")
 
+    def test_persistent_center_needs_both_references_and_gain(self):
+        blocks = [[-18.0] * 512 for _ in range(15)]
+        for row in blocks:
+            row[32:128] = [-19.0] * 96
+            row[384:480] = [-16.0] * 96
+        for row in blocks[:7]:
+            row[252:260] = [-17.5] * 8
+        self.assertIsNone(receiver_review(blocks)["method"])
+        blocks[7][252:260] = [-17.5] * 8
+        self.assertEqual(receiver_review(blocks)["method"], "persistent-center")
+        quiet = [[x - 1 for x in row] for row in blocks]
+        self.assertIsNone(receiver_review(quiet)["method"])
+        for row in blocks:
+            row[288:320] = [-17.6] * 32
+        self.assertIsNone(receiver_review(blocks)["method"])
+        for row in blocks:
+            row[288:320] = [-18.0] * 32
+            row[32:128] = [-18.5] * 96
+        self.assertIsNone(receiver_review(blocks)["method"])
+
     def test_numeric_npy_requires_opt_in_and_valid_content(self):
         with tempfile.TemporaryDirectory() as d:
             native = Path(d)/"test.highway2.npy"

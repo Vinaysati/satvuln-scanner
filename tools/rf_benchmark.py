@@ -61,7 +61,7 @@ def iq_cases(archive, rf):
     return {"windows": {k: metrics(v) for k, v in results.items()}, "whole_clips": whole}
 
 
-def selections(index):
+def selections(index, *, include_reserved=False):
     if index.stat().st_size != 59328:
         raise ValueError("Unexpected split size.")
     data = index.read_bytes()
@@ -79,7 +79,14 @@ def selections(index):
     extra = []
     for positive in (True, False):
         extra.extend(take((r for r in remaining if (r[1] >= 4) == positive), "rf-b3-unseen:", 64))
-    return {"original": original, "additional": extra}
+    groups = {"original": original, "additional": extra}
+    if include_reserved:
+        # File-disjoint from the two development groups, same campaign.
+        unused = remaining - set(extra)
+        positives = sorted(r for r in unused if r[1] >= 4)
+        negatives = take((r for r in unused if r[1] < 4), "rf-b6-reserved:", len(positives))
+        groups["reserved"] = positives + negatives
+    return groups
 
 
 def power_series(path):
@@ -98,9 +105,9 @@ def power_series(path):
     return floors, spectra
 
 
-def highway_cases(root, rf, band_review, receiver_review=None):
+def highway_cases(root, rf, band_review, receiver_review=None, *, reserved=False):
     results = {}
-    for group, rows in selections(root / "test.txt").items():
+    for group, rows in selections(root / "test.txt", include_reserved=reserved).items():
         scores = []
         classes = {}
         for name, label in rows:
@@ -155,6 +162,7 @@ def main():
                    help="Trusted SatVuln checkout to run")
     p.add_argument("--iq", type=Path, help="Local samples.npz")
     p.add_argument("--highway", type=Path, help="Local Highway 2 directory")
+    p.add_argument("--reserved", action="store_true", help="Also score the separate Highway 2 beta 6 draw")
     p.add_argument("--compare", type=Path, help="Fail on regressions against a matching benchmark JSON")
     args = p.parse_args()
     if not (args.iq or args.highway):
@@ -173,7 +181,8 @@ def main():
         receiver_review = None
         if (args.scanner / "satvuln/spectrogram.py").is_file():
             from satvuln.spectrogram import receiver_review
-        output["highway"] = highway_cases(args.highway, rf_capture, band_review, receiver_review)
+        output["highway"] = highway_cases(args.highway, rf_capture, band_review, receiver_review,
+                                           reserved=args.reserved)
     print(json.dumps(output, indent=2))
     if args.compare:
         check_replay(json.loads(args.compare.read_text(encoding="utf-8")), output)
