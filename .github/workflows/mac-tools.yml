@@ -1,0 +1,25 @@
+name: macOS tool verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/mac_tools.sh
+      - .github/workflows/mac-tools.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install missing formulae and verify CLI versions
+        run: |
+          sw_vers
+          uname -m
+          bash tools/mac_tools.sh --install
