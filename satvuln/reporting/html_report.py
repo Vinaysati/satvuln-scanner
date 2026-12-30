@@ -29,7 +29,7 @@ def render_html_report(result: ScanResult) -> str:
     if result.metadata.mission_checks:
         records = "".join(
             f"<li>File {row['file']} · {html.escape(row['segment'])} / {html.escape(row['control'])}"
-            f" · {html.escape(row['status'])}</li>" for row in result.metadata.mission_checks)
+            f" · {html.escape(row['status'])} · {html.escape(row.get('detail', 'Embedded'))}</li>" for row in result.metadata.mission_checks)
         mission = f'<details class="card"><summary>Mission records · supplied evidence only</summary><ul>{records}</ul></details>'
     if rating == "UNASSESSED":
         ring_color = "#9aa9b6"

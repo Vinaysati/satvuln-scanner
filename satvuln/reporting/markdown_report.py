@@ -42,10 +42,10 @@ def render_markdown_report(result: ScanResult) -> str:
 
     if meta.mission_checks:
         lines.extend(["## Mission records", "", "Compared with the supplied baseline only.", "",
-                      "| File | Segment | Control | Status | Differences |", "| --- | --- | --- | --- | --- |"])
+                      "| File | Segment | Control | Status | Differences | Evidence |", "| --- | --- | --- | --- | --- | --- |"])
         for check in meta.mission_checks:
             diff = check["differences"] if check["differences"] is not None else "—"
-            lines.append(f"| {check['file']} | {check['segment']} | {check['control']} | {check['status']} | {diff} |")
+            lines.append(f"| {check['file']} | {check['segment']} | {check['control']} | {check['status']} | {diff} | {check.get('detail', 'Embedded')} |")
         lines.append("")
     if result.category_counts:
         lines.extend(["## Findings by Category", "", "| Category | Count |", "| :--- | ---: |"])

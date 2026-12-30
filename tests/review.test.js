@@ -248,3 +248,14 @@ test('automated records persist separately from decisions and reject inconsisten
   row.segment='ground';
   assert.throws(()=>R.parse(report),/valid SatVulnScan/);
 });
+
+test('archive evidence survives review export and rejects invalid fingerprints',()=>{
+  const report=lab().report;
+  const row={file:1,segment:'link',control:'frames',status:'MATCH',differences:0,
+    artifacts:{'frames.csv':'a'.repeat(64)},detail:'Compared frames.csv'};
+  report.metadata.mission_checks=[row];
+  const reopened=R.parse(JSON.parse(R.serialize(R.parse(report))));
+  assert.deepEqual(reopened.report.metadata.mission_checks,[row]);
+  row.artifacts['frames.csv']='BAD';
+  assert.throws(()=>R.parse(report),/valid SatVulnScan/);
+});

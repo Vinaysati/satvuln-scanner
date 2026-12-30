@@ -63,6 +63,8 @@ def render_console_report(
         lines.append("  Mission records · supplied evidence only")
         for check in meta.mission_checks:
             lines.append(f"  File {check['file']} · {check['segment']}.{check['control']} · {check['status']}")
+            if check.get("detail"):
+                lines.append(f"    {check['detail']}")
     rating_color = result.risk_rating if result.risk_rating in COLORS else "OK"
     if result.risk_rating in ("PARTIAL", "MODERATE"):
         rating_color = "MEDIUM"

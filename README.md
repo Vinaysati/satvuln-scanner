@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml"><img alt="SatVulnScan CI" src="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml/badge.svg?branch=main"></a>
   <a href="pyproject.toml"><img alt="Python 3.9 or newer" src="https://img.shields.io/badge/Python-3.9%2B-3979ad?logo=python&amp;logoColor=white"></a>
-  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta 7" src="https://img.shields.io/badge/Version-3.1_beta_7-42c9b1"></a>
+  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta 8" src="https://img.shields.io/badge/Version-3.1_beta_8-42c9b1"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-64748b"></a>
 </p>
 <p align="center">
@@ -47,7 +47,18 @@ These screenshots show the 3.1 beta 4 synthetic lab in Chrome. Select any image 
 | **Compare assessments** | **Explore the RF lab** |
 | [![Comparison showing 34 recurring observations and 11 absent after a configuration change](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Synthetic receiver spectrum, noise floor trend and reference comparison](docs/screenshots/rf-lab.png)](docs/screenshots/rf-lab.png) |
 
-## Automated mission checks in 3.1 beta 5
+## Mission evidence in 3.1 beta 8
+
+Run 15 offline checks across Space, Link and Ground from one archive. The scanner hashes supplied firmware and client binaries, reads CSV logs, SARIF, OpenAPI, TLE and CycloneDX records, then compares them with a policy. The local GUI shows the evidence fingerprints under **Segments**.
+
+```sh
+python3 -m satvuln mission-example lab.mission.zip
+python3 -m satvuln scan lab.mission.zip --json result.json --fail-on MEDIUM
+```
+
+The example is synthetic. For actual records use the [15-control guide](docs/MISSION_RECORDS.md) and verify the policy SHA-256 separately. The new `compare-controls` command measures agreement with independently reviewed labels, including missing evidence. Hardware and active lab tests remain external.
+
+### Original JSON format
 
 Run **New scan** on [examples/assurance/lab.mission.json](examples/assurance/lab.mission.json). The synthetic bundle covers all 15 comparisons. Open **Segments** for automatic results. A separate optional review can be saved without changing the measured result.
 

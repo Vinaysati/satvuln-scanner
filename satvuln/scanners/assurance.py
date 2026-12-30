@@ -253,18 +253,18 @@ CHECKS = {
 }
 REASONS = {
     "firmware": "Image or analysis digest differs from the approved build",
-    "hardware": "Debug state or recovery time outside lab policy",
+    "hardware": "Debug state or recovery outside lab policy",
     "apid": "Duplicate or inconsistent handler mapping",
     "source": "SARIF warnings or errors present",
-    "dictionary": "Revision, identifier uniqueness or length bounds differ",
-    "frames": "Inconsistent frame length or integrity result",
+    "dictionary": "Command dictionary or mapping differs from policy",
+    "frames": "Recorded frame result outside policy",
     "commands": "Unauthorized acceptance or missing audit record",
     "keys": "Authentication or key lifecycle outside policy",
     "freshness": "Stale or non-increasing accepted event",
     "channel": "Loss or latency exceeds the channel budget",
     "client": "Installed version or digest differs from baseline",
-    "api": "Operation allows anonymous access or lacks a declared scheme",
-    "orbit": "Orbital record failed identity, source, age or checksum checks",
+    "api": "API declaration or recorded access outside policy",
+    "orbit": "Orbital record failed integrity, source or freshness checks",
     "network": "Observed flow outside the approved zone matrix",
     "inventory": "Installed components differ from approved inventory",
 }
@@ -290,16 +290,24 @@ def assess(path, enabled):
                 count = check(payload[name])
             except (KeyError, ValueError, TypeError, AttributeError, OverflowError, RecursionError):
                 count = None
-            status = "UNASSESSED" if count is None else "GAP" if count else "MATCH"
-            outcomes.append(dict(segment=segment, control=name, status=status, differences=count))
-            if count:
-                findings.append(Finding(
-                    id="SAT-LAB-" + name.upper(), module=module, title=REASONS[name],
-                    target=str(path), location=f"segments.{segment}.{name}",
-                    category="Mission policy comparison", severity=Severity.MEDIUM,
-                    confidence=Confidence.MEDIUM, sparta_id="N/A", sparta_tactic="Policy review",
-                    evidence=f"{count} difference(s) in supplied records",
-                    description="This comparison uses the policy and measurements in the same local file.",
-                    remediation="Reconcile with an independently approved baseline and the original lab logs.",
-                    metadata={"control": name, "differences": count}))
+            row, gap = outcome(path, segment, module, name, count)
+            outcomes.append(row)
+            if gap:
+                findings.append(gap)
     return outcomes, findings, len(raw), flag(data.get("synthetic", False))
+
+
+def outcome(path, segment, module, name, count):
+    status = "UNASSESSED" if count is None else "GAP" if count else "MATCH"
+    row = dict(segment=segment, control=name, status=status, differences=count)
+    if not count:
+        return row, None
+    return row, Finding(
+        id="SAT-LAB-" + name.upper(), module=module, title=REASONS[name],
+        target=str(path), location=f"segments.{segment}.{name}",
+        category="Mission policy comparison", severity=Severity.MEDIUM,
+        confidence=Confidence.MEDIUM, sparta_id="N/A", sparta_tactic="Policy review",
+        evidence=f"{count} difference(s) in supplied records",
+        description="This comparison uses the policy and measurements in the same local file.",
+        remediation="Reconcile with an independently approved baseline and the original lab logs.",
+        metadata={"control": name, "differences": count})

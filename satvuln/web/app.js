@@ -135,7 +135,7 @@ function segmentArt(i){
 function segments(){
   const r=run(), m=meta();
   view.innerHTML=header('Mission segments',e(nameOf(r))+' · '+stamp(m)+' '+lab(m),newButton()+exportButton())+
-    `<div class="segment-intro">Scan a .mission.json file to compare lab records with the supplied baseline. Automatic results and reviewer decisions are separate. A match applies only to those records.</div>
+    `<div class="segment-intro">Scan a .mission.zip or .mission.json file to compare lab records with the supplied baseline. Automatic results and reviewer decisions are separate. A match applies only to those records.</div>
     ${m.files_partial||m.files_unassessed||m.findings_hidden||!m.files_inspected||m.files_skipped||m.min_severity!=='INFO'?
       '<div class="warn">Coverage or visible findings may be limited. '+button('scope','View scope',null,'link')+'</div>':''}
     <div class="segments-grid">${Review.segments.map((seg,i)=>{
@@ -156,7 +156,9 @@ function controlDialog(id){
   const [,label,hint,questions]=control;
   const {values,related,checks}=Review.assessment(r,control);
   const old=r.evidence.get(id);
-  dialog(label,`${checks.map(row=>`<p class="mono">File ${row.file} · ${row.status} · ${row.differences??'Unknown'} differences</p>`).join('')}<p>${hint}</p><form id="control-form">
+  dialog(label,`${checks.map(row=>`<p class="mono">File ${row.file} · ${row.status} · ${row.differences??'Unknown'} differences</p>
+    ${row.detail?`<p>${e(row.detail)}</p>`:''}
+    ${row.artifacts?`<details><summary>Evidence fingerprints · SHA-256</summary>${Object.entries(row.artifacts).map(([k,v])=>`<p>${e(k)}<br><code style="overflow-wrap:anywhere">${e(v)}</code></p>`).join('')}</details>`:''}`).join('')}<p>${hint}</p><form id="control-form">
     <label>Evidence reference<input name="reference" maxlength="180" required value="${e(old?.reference)}" placeholder="Report ID and revision"></label>
     ${questions.map((q,i)=>`<label>${q}<select name="answer">${options(Review.answers,values[i])}</select></label>`).join('')}
     <label>Reviewer notes<textarea name="note" maxlength="1000">${e(old?.note)}</textarea></label>
@@ -388,7 +390,7 @@ async function download(fmt){
 function scanDialog(selected=boot.modules){
   dialog('New scan',`<form id="scan-form">
     <label>File or directory<input name="target" required placeholder="Example: examples/lab_mission" autocomplete="off" autofocus></label>
-    <small>For automatic policy checks, select a .mission.json record bundle. Firmware runs Space, Protocols runs Link and Ground station runs Ground.</small>
+    <small>For automatic policy checks, select a .mission.zip evidence archive or .mission.json bundle. Firmware runs Space, Protocols runs Link and Ground station runs Ground.</small>
     <small>Use a relative path or an absolute path inside <code>${e(boot.workspace)}</code>. Choose a trusted local folder without symbolic links.</small>
     <div class="subhead">Assessment modules</div>
     <div class="two checks">${boot.modules.map(k=>`<label><input type="checkbox" name="modules" ${selected.includes(k)?"checked":""} value="${k}">${e(title(k))}</label>`).join('')}</div>

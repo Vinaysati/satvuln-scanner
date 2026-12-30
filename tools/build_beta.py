@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from satvuln import __version__
+from satvuln.mission_example import write_example
 
 NAME = "SatVulnScan-" + __version__
 LAUNCH = """#!/bin/sh
@@ -38,7 +39,7 @@ Local assessment and review
 3. The browser opens on a local address. Keep the terminal open.
    Start in History to compare two synthetic lab assessments.
    Select a finding and save a review. Export a review file before closing.
-   Scan lab.mission.json to run the 15 synthetic policy comparisons.
+   Scan lab.mission.zip for 15 synthetic evidence checks or lab.mission.json for the original record format.
    See MISSION_RECORDS.md for the input format and scope.
    Stop the local process with Ctrl+C.
 
@@ -71,6 +72,7 @@ def build(destination: Path):
             "raise SystemExit(main(sys.argv[1:] or ['gui', '--port', '0']))\n", encoding="utf-8")
         app = package / "SatVulnScan.pyz"
         zipapp.create_archive(stage, app, compressed=True)
+        write_example(package / "lab.mission.zip")
         shutil.copyfile(ROOT / "examples/assurance/lab.mission.json", package / "lab.mission.json")
         shutil.copyfile(ROOT / "docs/MISSION_RECORDS.md", package / "MISSION_RECORDS.md")
         for doc in ("LICENSE", "PRODUCT_AUDIT.md"):

@@ -1,8 +1,12 @@
-# SatVulnScan Pro 3.1 beta 7 · Product audit
+# SatVulnScan Pro 3.1 beta 8 · Product audit
 
 **Decision | Local pilot with synthetic or approved test data. Hold general availability.**
 
 Initial review on 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db464177fecf4c4b8d98dd137bc`. The review covers product behavior, source code, report handling, the local web service and distribution. This is a code and workflow review. It does not establish detection accuracy, standards compliance or resistance to hostile workloads.
+
+## Beta 8 verification · 30 December 2026
+
+The [mission evidence archive](docs/MISSION_RECORDS.md) supports 15 record comparisons. Synthetic regression tests isolate one policy deviation per control and check each missing input separately. The CLI supports a separately supplied policy fingerprint. The GUI displays the embedded fingerprint for independent review. No live equipment or third-party products were evaluated. The earlier RF accuracy numbers apply only to their recorded datasets.
 
 ## Beta 7 verification · 29 December 2026
 

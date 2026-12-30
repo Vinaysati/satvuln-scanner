@@ -97,6 +97,7 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
             authorized=authorized,
             integrations=integrations,
             live_cve=live_cve,
+            policy_sha256=getattr(args, "policy_sha256", None),
         )
     except (FileNotFoundError, PermissionError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -255,6 +256,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = parser.add_subparsers(dest="command", required=True)
 
+    compare = sub.add_parser("compare-controls", help="Compare reports against independent mission labels.")
+    compare.add_argument("labels", help="Reviewed JSON mapping of segment.control to GAP or MATCH.")
+    compare.add_argument("reports", nargs="+", help="SatVuln JSON reports or mappings with the same scope.")
+    example = sub.add_parser("mission-example", help="Create a synthetic Space, Link and Ground archive.")
+    example.add_argument("output", help="New file ending in .mission.zip")
     p_scan = sub.add_parser("scan", help="Run full or selective audit on a directory/file (and optional authorized host).")
     p_scan.add_argument("target", nargs="?", default="", help="Path to satellite project, firmware, PCAP, captures, or configs.")
     p_scan.add_argument(
@@ -267,6 +273,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional single authorized ground-station hostname/IP for read-only TLS/header/port audit.",
     )
+    p_scan.add_argument("--policy-sha256", help="Require a separately approved policy.json digest for one .mission.zip.")
     p_scan.add_argument("--ports", default=None, help="Comma-separated TCP ports for --live-host.")
     p_scan.add_argument(
         "--authorized",
@@ -326,6 +333,23 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.command == "compare-controls":
+        import json
+        from satvuln.control_metrics import compare
+        try:
+            print(json.dumps(compare(args.labels, args.reports), indent=2))
+        except (OSError, ValueError, RecursionError) as exc:
+            print(f"Unable to compare reports. {exc}", file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "mission-example":
+        from satvuln.mission_example import write_example
+        try:
+            print(f"Synthetic mission evidence written to {write_example(args.output)}")
+        except (OSError, ValueError) as exc:
+            print(f"Unable to write example. {exc}", file=sys.stderr)
+            return 1
+        return 0
     if args.command == "advisories":
         return _handle_advisories(args)
     if args.command == "doctor":

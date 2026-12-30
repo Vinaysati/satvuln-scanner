@@ -12,6 +12,7 @@ from satvuln.integrations import run_integrations
 from satvuln.intel import query_osv_batch
 from satvuln.models import Finding, ScanMetadata, ScanResult, Severity
 from satvuln.scanners.assurance import assess
+from satvuln.scanners.mission_archive import assess_archive
 from satvuln.scanners.firmware_audit import FIRMWARE_EXTENSIONS, scan_firmware_file
 from satvuln.scanners.fsw_sast import SAST_EXTENSIONS, scan_fsw_source
 from satvuln.scanners.ground_segment import (
@@ -123,6 +124,7 @@ def run_scan(
     authorized: bool = False,
     integrations: Optional[List[str]] = None,
     live_cve: bool = False,
+    policy_sha256: Optional[str] = None,
 ) -> ScanResult:
     """Execute selected SatVulnScan modules, optional live CVE lookup, and external tool adapters."""
     start = time.perf_counter()
@@ -134,6 +136,8 @@ def run_scan(
     if live_host and not authorized:
         raise PermissionError("Live endpoint auditing requires explicit authorization.")
     path = Path(target_path)
+    if policy_sha256 is not None and not (path.is_file() and path.name.lower().endswith(".mission.zip")):
+        raise ValueError("Choose one .mission.zip for a pinned policy.")
     metadata = ScanMetadata(
         target_path=str(path),
         modules_executed=sorted(enabled),
@@ -151,13 +155,23 @@ def run_scan(
             name_low = file_path.name.lower()
             file_bytes = 0
             partial = False
-            if name_low.endswith(".mission.json"):
+            if name_low.endswith((".mission.json", ".mission.zip")):
+                archive = name_low.endswith(".mission.zip")
+                if archive and (live_host or live_cve or integrations):
+                    raise ValueError("Mission archives require offline mode with integrations disabled.")
                 # The record bundle can contain policy and measurements with
                 # opposite values. Do not scan it again as generic configuration.
                 try:
-                    checks, gaps, size, synthetic = assess(file_path, enabled)
+                    if archive:
+                        checks, gaps, size, synthetic = assess_archive(file_path, enabled, policy_sha256)
+                        metadata.notes.append("Policy fingerprint matched the supplied SHA-256." if policy_sha256
+                                              else "Policy is embedded. Verify its SHA-256 independently.")
+                    else:
+                        checks, gaps, size, synthetic = assess(file_path, enabled)
                     metadata.synthetic |= synthetic
-                except (ValueError, OSError, RecursionError):
+                except (ValueError, OSError, RecursionError) as exc:
+                    if policy_sha256 is not None:
+                        raise ValueError("Unable to verify archive with the supplied policy SHA-256.") from exc
                     checks, gaps, size = [], [], 0
                 for row in checks:
                     row["file"] = metadata.files_seen
