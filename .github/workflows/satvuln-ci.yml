@@ -20,10 +20,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Enable optional RGB tests on Python 3.12
+      - name: Enable optional RGB and signed fixture tests on Python 3.12
         if: matrix.python-version == '3.12'
         run: |
-          python3 -m pip install --only-binary=:all: numpy==2.2.6
+          python3 -m pip install --only-binary=:all: numpy==2.2.6 'cryptography>=43'
       - name: Run Python tests
         run: python3 -m unittest discover -s tests -v
       - name: Exercise review logic, generated reports and installed GUI assets
@@ -37,6 +37,8 @@ jobs:
           python3 tools/build_beta.py dist
           python3 -m satvuln mission-example "$RUNNER_TEMP/lab.mission.zip"
           python3 -m satvuln scan "$RUNNER_TEMP/lab.mission.zip" --fail-on MEDIUM --no-color
+          python3 -m satvuln mission-example --direct "$RUNNER_TEMP/direct.mission.zip"
+          python3 -m satvuln scan "$RUNNER_TEMP/direct.mission.zip" --fail-on MEDIUM --no-color
           cd "$RUNNER_TEMP"
           python3 -m satvuln gui --portable MissionControl.html
           test -s MissionControl.html

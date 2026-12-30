@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ff7418f8e4dee9a2e1a9e99fd9c09a12357fbaab
+          ref: e8984954bd1340c38cd08cebd1d61951b91d800e
           path: previous
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -43,7 +43,7 @@ jobs:
           python -m unittest discover -s tests -p test_rf_rgb.py
           data=measurements/GNSS_dataset
           7z x -y -bso0 "-o$RUNNER_TEMP/fiot" "$data/data_FIOT/data.7z" '-ir!*_0.npy'
-          python tools/fiot_replay.py "$data" "$RUNNER_TEMP/fiot" --scanner previous \
+          python tools/fiot_replay.py "$data" "$RUNNER_TEMP/fiot" --supervised --scanner previous \
             --save-decisions "$RUNNER_TEMP/decisions.json" | tee fiot-before.json
           python tools/fiot_replay.py "$data" "$RUNNER_TEMP/fiot" \
             --supervised --compare-decisions "$RUNNER_TEMP/decisions.json" | tee fiot-after.json

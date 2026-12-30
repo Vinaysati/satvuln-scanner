@@ -260,6 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("labels", help="Reviewed JSON mapping of segment.control to GAP or MATCH.")
     compare.add_argument("reports", nargs="+", help="SatVuln JSON reports or mappings with the same scope.")
     example = sub.add_parser("mission-example", help="Create a synthetic Space, Link and Ground archive.")
+    example.add_argument("--direct", action="store_true", help="Include raw synthetic inputs for ten checks.")
     example.add_argument("output", help="New file ending in .mission.zip")
     p_scan = sub.add_parser("scan", help="Run full or selective audit on a directory/file (and optional authorized host).")
     p_scan.add_argument("target", nargs="?", default="", help="Path to satellite project, firmware, PCAP, captures, or configs.")
@@ -345,8 +346,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "mission-example":
         from satvuln.mission_example import write_example
         try:
-            print(f"Synthetic mission evidence written to {write_example(args.output)}")
-        except (OSError, ValueError) as exc:
+            print(f"Synthetic mission evidence written to {write_example(args.output, direct=args.direct)}")
+        except (OSError, ValueError, ImportError) as exc:
             print(f"Unable to write example. {exc}", file=sys.stderr)
             return 1
         return 0

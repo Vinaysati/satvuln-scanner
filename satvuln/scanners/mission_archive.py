@@ -8,6 +8,7 @@ import io
 import json
 import re
 import stat
+import struct
 import zipfile
 import zlib
 
@@ -160,16 +161,19 @@ def check_record(name, policy, files):
 
 
 def read_members(path):
+    from .direct_inputs import INPUTS as direct_inputs
+
+    names = ALLOWED | {"source.c", "source.cpp"} | {k for group in direct_inputs.values() for k in group}
     a.require(path.stat().st_size <= 64 * MIB)
     files = {}
     try:
         with zipfile.ZipFile(path) as archive:
             members = archive.infolist()
-            a.require(0 < len(members) <= len(ALLOWED) and sum(m.file_size for m in members) <= 64 * MIB)
+            a.require(0 < len(members) <= len(names) and sum(m.file_size for m in members) <= 64 * MIB)
             for item in members:
                 name = item.filename
                 limit = 32 * MIB if name.endswith(".bin") else a.LIMIT
-                a.require(item.orig_filename == name and name in ALLOWED and name not in files)
+                a.require(item.orig_filename == name and name in names and name not in files)
                 a.require(stat.S_IFMT(item.external_attr >> 16) in (0, stat.S_IFREG))
                 a.require(not item.flag_bits & 1 and item.file_size <= limit)
                 a.require(item.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED))
@@ -182,21 +186,31 @@ def read_members(path):
 
 
 def assess_archive(path, enabled, policy_sha256=None):
+    from . import direct_inputs as direct
+
     files = read_members(path)
     a.require(files.get("policy.json"))
     if policy_sha256 is not None:
         if not re.fullmatch("[a-fA-F0-9]{64}", policy_sha256) or sha(files["policy.json"]) != policy_sha256.lower():
             raise PermissionError("Policy fingerprint does not match the supplied SHA-256.")
     policy = parse(files["policy.json"])
-    a.require(isinstance(policy, dict) and policy.get("format") == FORMAT)
+    a.require(isinstance(policy, dict) and policy.get("format") in (FORMAT, direct.FORMAT))
+    automatic = policy["format"] == direct.FORMAT
+    inputs = dict(INPUTS)
+    if automatic:
+        inputs.update(direct.INPUTS)
     sections = policy.get("segments")
     a.require(isinstance(sections, dict) and sections and set(sections) <= set(a.CHECKS))
     synthetic = a.flag(policy.get("synthetic"))
     allowed = {"policy.json"}
     for segment in sections:
         a.require(isinstance(sections[segment], dict))
+        if automatic and segment == "space":
+            name = sections[segment].get("source_file", "source.py")
+            a.require(name in ("source.py", "source.c", "source.cpp"))
+            inputs["source"] = (name,)
         for check in a.CHECKS[segment][1]:
-            allowed.update(INPUTS[check.__name__])
+            allowed.update(inputs[check.__name__])
     a.require(set(files) <= allowed)
     fingerprints = {k: sha(v) for k, v in files.items()}
     outcomes, findings = [], []
@@ -206,21 +220,37 @@ def assess_archive(path, enabled, policy_sha256=None):
             continue
         for check in checks:
             name = check.__name__
-            expected = INPUTS[name]
+            expected = inputs[name]
+            measure = direct.CHECKS.get(name) if automatic else None
+            metrics, dependency_missing = {}, False
             missing = [k for k in expected if not files.get(k)]
             try:
-                count = None if missing else check_record(name, settings, files)
+                if missing:
+                    count = None
+                elif measure:
+                    count, metrics = measure(settings, files)
+                else:
+                    count = check_record(name, settings, files)
+            except ImportError:
+                count, dependency_missing = None, True
             except (ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError,
-                    RecursionError, csv.Error):
+                    RecursionError, csv.Error, SyntaxError, struct.error):
                 count = None
             row, gap = a.outcome(path, segment, module, name, count)
+            row["mode"] = "direct" if measure else "records"
+            row["measurements"] = metrics
             row["artifacts"] = {k: fingerprints[k] for k in ("policy.json", *expected) if k in files}
             if missing:
                 row["detail"] = "Missing or empty " + ", ".join(missing)
+            elif dependency_missing:
+                row["detail"] = "Install the optional cryptography package for signature verification."
             elif count is None:
                 row["detail"] = "Invalid policy or incomplete evidence in " + ", ".join(expected)
             else:
                 row["detail"] = ("Check " if count else "Compared ") + ", ".join(expected)
+            if measure:
+                detail = " · ".join(f"{k}={v}" for k, v in metrics.items())
+                row["detail"] = "Direct · " + row["detail"] + (" · " + detail if detail else "")
             outcomes.append(row)
             if gap:
                 findings.append(gap)
