@@ -259,3 +259,15 @@ test('archive evidence survives review export and rejects invalid fingerprints',
   row.artifacts['frames.csv']='BAD';
   assert.throws(()=>R.parse(report),/valid SatVulnScan/);
 });
+
+test('direct IQ measurements round trip with capture fingerprints',()=>{
+  const report=lab().report;
+  const row={file:1,segment:'link',control:'channel',status:'MATCH',differences:0,
+    mode:'direct',measurements:{sent:3,p95_ms:60},
+    artifacts:{'channel.cu8':'b'.repeat(64),'timing.csv':'c'.repeat(64)}};
+  report.metadata.mission_checks=[row];
+  const reopened=R.parse(JSON.parse(R.serialize(R.parse(report))));
+  assert.deepEqual(reopened.report.metadata.mission_checks,[row]);
+  row.artifacts['../channel.cu8']='c'.repeat(64);
+  assert.throws(()=>R.parse(report),/valid SatVulnScan/);
+});

@@ -161,7 +161,7 @@ const Review = (() => {
         if(row.detail!==undefined&&(!string(row.detail)||row.detail.length>256))fail();
         if(row.artifacts!==undefined&&(!row.artifacts||typeof row.artifacts!=='object'||Array.isArray(row.artifacts)||
           Object.keys(row.artifacts).length>4||!Object.entries(row.artifacts).every(([key,value])=>
-            /^[a-z.]{1,48}$/.test(key)&&string(value)&&/^[a-f0-9]{64}$/.test(value))))fail();
+            (key==='channel.cu8'||/^[a-z.]{1,48}$/.test(key))&&string(value)&&/^[a-f0-9]{64}$/.test(value))))fail();
         if(row.status==='UNASSESSED'?row.differences!==null:
            !nat(row.differences)||row.status!==(row.differences?'GAP':'MATCH'))fail();
       }
