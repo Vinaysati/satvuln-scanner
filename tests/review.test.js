@@ -135,7 +135,7 @@ test('served UI offers local scans and all server export types',()=>{
   const {call,slot}=controller(true);
   assert.match(slot('#view').innerHTML,/New scan/);
   call('scanDialog()');
-  assert.equal(slot('#modal').innerHTML.match(/name="modules"/g).length,7);
+  assert.equal(slot('#modal').innerHTML.match(/name="modules"/g).length,9);
   call('exportDialog()');
   for(const name of ['review','json','summary','html','md','sarif']){
     assert.ok(slot('#modal').innerHTML.includes('data-export="'+name+'"'));

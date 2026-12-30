@@ -119,6 +119,7 @@ class ScanResult:
     severity_counts: Dict[str, int] = field(default_factory=dict)
     category_counts: Dict[str, int] = field(default_factory=dict)
     module_counts: Dict[str, int] = field(default_factory=dict)
+    segment_matrix: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -130,6 +131,7 @@ class ScanResult:
                 "severity_counts": self.severity_counts,
                 "category_counts": self.category_counts,
                 "module_counts": self.module_counts,
+                "segment_matrix": self.segment_matrix,
             },
             "findings": [f.to_dict() for f in self.findings],
         }

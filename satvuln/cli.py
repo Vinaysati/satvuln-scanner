@@ -294,6 +294,8 @@ def build_parser() -> argparse.ArgumentParser:
         ("rf", "Audit RF / SDR / GNU Radio / TLE configuration files.", ["rf"]),
         ("sbom", "Audit SBOMs, requirements, and flight-software manifests.", ["supply_chain"]),
         ("sast", "Audit C/C++/Python flight & ground source code for unknown bugs.", ["fsw_sast"]),
+        ("space-cmd", "Audit CCSDS/XTCE/COSMOS command dictionaries and APID tables.", ["space_command"]),
+        ("netseg", "Audit ground-segment Docker/K8s/VLAN network segmentation.", ["network_seg"]),
     )
     for name, help_text, mods in shortcut_specs:
         sp = sub.add_parser(name, help=help_text)

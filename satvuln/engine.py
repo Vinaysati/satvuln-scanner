@@ -20,14 +20,27 @@ from satvuln.scanners.ground_segment import (
     audit_authorized_endpoint,
     scan_ground_config,
 )
+from satvuln.scanners.network_segmentation import SEG_EXTENSIONS, scan_network_segmentation
 from satvuln.scanners.pcap_audit import PCAP_EXTENSIONS, scan_pcap_file
 from satvuln.scanners.protocol_audit import PROTOCOL_EXTENSIONS, scan_protocol_file
 from satvuln.scanners.rf_config_audit import RF_EXTENSIONS, scan_rf_config
+from satvuln.scanners.space_command_audit import CMD_DICT_EXTENSIONS, scan_space_command_file
 from satvuln.scanners.supply_chain import extract_components_from_file, read_manifest, scan_supply_chain_file
+from satvuln.segments import build_three_segment_summary
 from satvuln.sparta import enrich_finding
 from satvuln.spectrogram import scan_measurement
 
-ALL_MODULES = ("protocol", "pcap", "firmware", "ground", "rf", "supply_chain", "fsw_sast")
+ALL_MODULES = (
+    "protocol",
+    "pcap",
+    "firmware",
+    "ground",
+    "rf",
+    "supply_chain",
+    "fsw_sast",
+    "space_command",
+    "network_seg",
+)
 
 IGNORED_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".pytest_cache"}
 
@@ -112,6 +125,7 @@ def finalize_result(metadata: ScanMetadata, raw_findings: List[Finding]) -> Scan
         severity_counts=sev_counts,
         category_counts=cat_counts,
         module_counts=mod_counts,
+        segment_matrix=build_three_segment_summary(deduped),
     )
 
 
@@ -261,6 +275,16 @@ def run_scan(
                 if b:
                     metadata.module_files["fsw_sast"] = metadata.module_files.get("fsw_sast", 0) + 1
                     partial = b < file_path.stat().st_size
+                file_bytes = max(file_bytes, b)
+
+            if "space_command" in enabled and (suffix in CMD_DICT_EXTENSIONS):
+                f_list, b = scan_space_command_file(file_path)
+                all_findings.extend(f_list)
+                file_bytes = max(file_bytes, b)
+
+            if "network_seg" in enabled and (suffix in SEG_EXTENSIONS):
+                f_list, b = scan_network_segmentation(file_path)
+                all_findings.extend(f_list)
                 file_bytes = max(file_bytes, b)
 
             if "supply_chain" in enabled and (

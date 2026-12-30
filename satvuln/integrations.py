@@ -142,6 +142,36 @@ TOOL_REGISTRY: Tuple[ToolSpec, ...] = (
         install_hint="pip install gr-satellites (with GNU Radio)",
         supports_scan=False,
     ),
+    ToolSpec(
+        key="ghidra",
+        binary="analyzeHeadless",
+        name="NSA Ghidra Headless",
+        github_url="https://github.com/NationalSecurityAgency/ghidra",
+        license="Apache-2.0",
+        purpose="Static firmware disassembly & decompilation for flight binaries (ARM/SPARC/MIPS/PowerPC)",
+        install_hint="brew install --cask ghidra",
+        supports_scan=False,
+    ),
+    ToolSpec(
+        key="radare2",
+        binary="r2",
+        name="Radare2 (r2)",
+        github_url="https://github.com/radareorg/radare2",
+        license="LGPL-3.0",
+        purpose="Lightweight CLI firmware disassembly, symbol/xref & binary triage",
+        install_hint="brew install radare2",
+        supports_scan=False,
+    ),
+    ToolSpec(
+        key="openocd",
+        binary="openocd",
+        name="OpenOCD (JTAG/SWD)",
+        github_url="https://github.com/openocd-org/openocd",
+        license="GPL-2.0",
+        purpose="Authorized lab JTAG/SWD hardware boundary-scan & onboard debug interface verification",
+        install_hint="brew install open-ocd",
+        supports_scan=False,
+    ),
 )
 
 _SEVERITY_MAP = {

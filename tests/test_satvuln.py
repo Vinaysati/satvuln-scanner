@@ -32,7 +32,9 @@ from satvuln.rf_capture import (
 )
 from satvuln.scanners.fsw_sast import scan_fsw_source
 from satvuln.scanners.ground_segment import _is_single_host_target
-from satvuln.scanners.rf_config_audit import _tle_checksum_valid
+from satvuln.scanners.network_segmentation import scan_network_segmentation
+from satvuln.scanners.rf_config_audit import _tle_checksum_valid, scan_rf_config
+from satvuln.scanners.space_command_audit import scan_space_command_file
 
 
 class TestSatVulnScan(unittest.TestCase):
@@ -338,6 +340,54 @@ class TestSatVulnScan(unittest.TestCase):
         self.assertIsNotNone(diff_psd["baseline_diff"])
         self.assertGreaterEqual(len(diff_psd["baseline_diff"]["new_carriers"]), 1)
         self.assertTrue(any("Unscheduled / New Carrier" in a["title"] for a in diff_psd["anomalies"]))
+
+    def test_three_segment_15_pillars_and_new_scanners(self) -> None:
+        # Space command dictionary + APID audit
+        cmd_json = Path(self._tmp.name) / "cmd_dict.json"
+        cmd_json.write_text(
+            json.dumps(
+                {
+                    "commands": [
+                        {"name": "REBOOT_OBC", "apid": 2047, "auth_required": False, "parameters": [{"name": "delay"}]}
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        cmd_findings, _ = scan_space_command_file(cmd_json)
+        cmd_ids = {f.id for f in cmd_findings}
+        self.assertIn("SAT-SPACE-RESERVED-APID", cmd_ids)
+        self.assertIn("SAT-SPACE-UNAUTH-CRITICAL-CMD", cmd_ids)
+        self.assertIn("SAT-SPACE-PARAM-NO-BOUNDS", cmd_ids)
+
+        # Network segmentation audit
+        compose = Path(self._tmp.name) / "docker-compose.yml"
+        compose.write_text(
+            "services:\n  gs:\n    image: yamcs\n    network_mode: host\n    privileged: true\n    ports:\n      - '0.0.0.0:5432:5432'\n",
+            encoding="utf-8",
+        )
+        net_findings, _ = scan_network_segmentation(compose)
+        net_ids = {f.id for f in net_findings}
+        self.assertIn("SAT-NET-HOST-NETWORK", net_ids)
+        self.assertIn("SAT-NET-PRIVILEGED-CONTAINER", net_ids)
+        self.assertIn("SAT-NET-EXPOSED-BUS-5432", net_ids)
+
+        # TLE orbital tampering anomaly
+        bad_tle = Path(self._tmp.name) / "tampered.tle"
+        bad_tle.write_text(
+            "TAMPERED\n"
+            "1 25544U 98067A   26001.50000000  .00016717  00000-0  29812-3 0  9990\n"
+            "2 25544 251.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537\n",
+            encoding="utf-8",
+        )
+        tle_findings, _ = scan_rf_config(bad_tle)
+        self.assertIn("SAT-RF-TLE-ORBIT-ANOMALY", {f.id for f in tle_findings})
+
+        # Verify 15-pillar matrix in full scan
+        res = run_scan(str(self.fixture_dir))
+        self.assertEqual(len(res.segment_matrix), 15)
+        segments = {p["segment"] for p in res.segment_matrix}
+        self.assertEqual(segments, {"Space Segment", "Link Segment", "Ground Segment"})
 
 
 if __name__ == "__main__":

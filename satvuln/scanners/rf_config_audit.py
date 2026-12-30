@@ -42,9 +42,50 @@ def _audit_tle_content(lines: List[str], target: str) -> List[Finding]:
         return findings
 
     bad_lines: List[int] = []
+    anomalous_orbits: List[str] = []
+    seen_sat_orbits: dict[str, tuple[float, float]] = {}
+
     for line_no, ln in tle_lines:
         if not _tle_checksum_valid(ln):
             bad_lines.append(line_no)
+        # Line 2 orbital element sanity check (inclination, eccentricity, mean motion)
+        if ln.startswith("2 ") and len(ln) >= 63:
+            sat_num = ln[2:7].strip()
+            try:
+                incl = float(ln[8:16].strip())
+                ecc = float("0." + ln[26:33].strip())
+                mean_motion = float(ln[52:63].strip())
+                if not (0.0 <= incl <= 180.0) or not (0.0 <= ecc < 1.0) or not (0.05 <= mean_motion <= 20.0):
+                    anomalous_orbits.append(f"line {line_no} (NORAD {sat_num}: incl={incl}, ecc={ecc}, n={mean_motion})")
+                elif sat_num in seen_sat_orbits:
+                    prev_incl, prev_mm = seen_sat_orbits[sat_num]
+                    if abs(prev_incl - incl) > 2.0 or abs(prev_mm - mean_motion) > 0.5:
+                        anomalous_orbits.append(f"line {line_no} (conflicting orbit for NORAD {sat_num})")
+                else:
+                    seen_sat_orbits[sat_num] = (incl, mean_motion)
+            except ValueError:
+                anomalous_orbits.append(f"line {line_no} (unparseable orbital elements)")
+
+    if anomalous_orbits:
+        findings.append(
+            Finding(
+                id="SAT-RF-TLE-ORBIT-ANOMALY",
+                title="Implausible or Conflicting TLE Orbital Elements (Potential Ephemeris Tampering)",
+                category="Data Integrity & Tracking",
+                severity=Severity.HIGH,
+                confidence=Confidence.HIGH,
+                module=MODULE_NAME,
+                target=target,
+                location="TLE Line 2",
+                description=(
+                    "TLE orbital parameters violate physical bounds (inclination/eccentricity/mean motion) "
+                    "or show conflicting orbits for the same NORAD catalog ID."
+                ),
+                evidence="; ".join(anomalous_orbits[:4]),
+                remediation="Cross-verify ephemeris against signed CelesTrak/Space-Track OMM feeds before pass scheduling.",
+                standard_ref="CCSDS 502.0-B-3 / NIST SP 800-53 SI-7",
+            )
+        )
 
     if bad_lines:
         findings.append(
