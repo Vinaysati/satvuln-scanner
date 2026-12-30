@@ -1,6 +1,35 @@
 # Mission evidence · Space, Link and Ground
 
-## Beta 8 quick start
+## Beta 9 direct inputs
+
+In a virtual environment, install the optional signing dependency and generate a synthetic archive.
+
+```sh
+python3 -m pip install 'cryptography>=43'
+python3 -m satvuln mission-example --direct direct.mission.zip
+python3 -m satvuln scan direct.mission.zip --json direct.json --fail-on MEDIUM
+```
+
+Open the ZIP in **New scan** and choose **Segments**. The JSON report contains `metadata.mission_checks`. Each archive row has a `mode`, `status`, `differences`, input fingerprints, and a `measurements` object. The example includes three test packets with counter wrap and a new disposable signing key on each run. Never supply private keys. Missing cryptography leaves the signature check UNASSESSED during a scan.
+
+Use the archive as a schema example. Set `policy.json` format to `satvuln-inputs-1` for the following ten direct checks. Do not mix input names from the two formats. For a full archive retain the five records controls below for hardware, frame results, command decisions, orbit and supply chain. Pin the policy independently before relying on any comparison.
+
+| Segment | Direct inputs | Measurement and limits |
+| --- | --- | --- |
+| Space | `firmware.bin` | Compare the hash, ELF class and machine with policy. Count file-backed load segments and validate file ranges. No disassembly or execution. |
+| Space | `routes.json`, `telemetry.ccsds` | Compare handler registrations and observed telemetry APIDs against their respective approved sets. Supply up to 2,000 complete, unsegmented CCSDS v0 telemetry packets. A registration does not establish runtime behavior. |
+| Space | `source_file` names one of `source.py`, `source.c`, `source.cpp` | Count notices from the built-in Python AST or C/C++ pattern checks. C/C++ syntax and memory safety are outside this check. |
+| Space | `dictionary.json`, `routes.json` | Check dictionary digest and revision, unique command definitions, lengths and APID coverage against an independently exported registry. |
+| Link | `telemetry.ccsds`, `telemetry.sig` | Verify the detached 64-byte Ed25519 signature over the exact recording using the approved public key. Check signer dates and status as declared in policy. This measures recording integrity only. |
+| Link | `telemetry.ccsds`, `clock.csv` | Use one row per packet in capture order. Check packet age and 14-bit sequence progression per APID, including wrap. Supply at least two packets per APID in one session. Reordering and counter resets can trigger gaps. |
+| Link | `channel.cu8`, `timing.csv` | Supply 8,192 unsigned interleaved IQ pairs and one row per unique packet ID. Blank receipt means loss. Report loss, nearest-rank p95 delay for received packets, clipping and peak power. Timing and IQ are separate inputs. No HIL hardware is driven. |
+| Ground | `client.bin`, `settings.json` | Check release digest, reported version, TLS, certificate verification, authentication and audit flags. The settings file must describe the intended installation. |
+| Ground | `openapi.json` | Check OpenAPI 3 operation IDs and effective declared authentication alternatives against `operation_auth`. No requests are sent. Use records mode for access logs. |
+| Ground | `network.pcap` | Map captured IPv4 source and destination addresses to nonoverlapping policy zones and compare directed transport and destination port tuples. Use classic raw-IP PCAP (link type 101), up to 5,000 unfragmented TCP/UDP packets with payload. Unobserved paths remain unknown. |
+
+A direct MATCH covers only these measurements. It cannot establish flight readiness or live security behavior. The example does not measure real-world accuracy.
+
+## Records mode quick start
 
 Run the following from the source checkout. The desktop package includes `lab.mission.zip` already. In that package use `python3 SatVulnScan.pyz` in place of `python3 -m satvuln`.
 
@@ -20,7 +49,7 @@ python3 -m satvuln scan review.mission.zip --policy-sha256 "$APPROVED_POLICY_SHA
 
 Without that option, including in the GUI, the embedded policy is unverified. A hash identifies bytes. It cannot prove the origin of a report or that the lab performed a test.
 
-## What each control processes
+## Records mode inputs
 
 | Segment | Control and inputs | Automated comparison |
 | --- | --- | --- |

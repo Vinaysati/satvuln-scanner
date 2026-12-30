@@ -115,6 +115,9 @@ def _handle_scan(args: argparse.Namespace, forced_modules: Optional[List[str]] =
     if args.sarif_out:
         print(f"[+] SARIF 2.1.0 saved to  : {write_sarif_report(result, Path(args.sarif_out))}")
 
+    if args.fail_on and result.metadata.integrations_unassessed:
+        print("Incomplete integration coverage. CI gate cannot pass.", file=sys.stderr)
+        return 1
     if args.fail_on and result.metadata.captures_unassessed:
         print("Incomplete capture coverage. CI gate cannot pass.", file=sys.stderr)
         return 1

@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Iterable, List, Optional, Set, Tuple
 
-from satvuln.integrations import run_integrations
+from satvuln.integrations import ADAPTER_RUNNERS, run_integrations
 from satvuln.intel import query_osv_batch
 from satvuln.models import Finding, ScanMetadata, ScanResult, Severity
 from satvuln.scanners.assurance import assess
@@ -309,6 +309,8 @@ def run_scan(
             ext_findings, executed, notes = run_integrations(str(path), integrations)
             all_findings.extend(ext_findings)
             metadata.integrations_executed.extend(executed)
+            requested = set(ADAPTER_RUNNERS) if "auto" in integrations else {i.strip().lower() for i in integrations}
+            metadata.integrations_unassessed = sorted(requested.difference(executed))
             metadata.notes.extend(notes)
     elif not live_host:
         raise FileNotFoundError(f"Target path does not exist: {target_path}")
@@ -331,7 +333,7 @@ def run_scan(
             result.module_counts = dict(Counter(f.module for f in visible).most_common())
     if not metadata.files_inspected and not all_findings and not live_host:
         result.risk_rating = "UNASSESSED"
-    elif metadata.files_partial or metadata.files_unassessed:
+    elif metadata.files_partial or metadata.files_unassessed or metadata.integrations_unassessed:
         metadata.notes.append("PARTIAL coverage. Risk reflects available evidence only.")
         if result.risk_rating == "MINIMAL":
             result.risk_rating = "PARTIAL"

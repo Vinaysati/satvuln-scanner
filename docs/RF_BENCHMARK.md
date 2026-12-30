@@ -1,4 +1,18 @@
-# RF comparison · 29 December 2026
+# RF comparison · 30 December 2026
+
+## Beta 8 to beta 9 regression check
+
+The [FIOT replay](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52789096086) used supervised mode on both releases. The [Highway 2 replay](https://github.com/Vinaysati/satvuln-scanner/actions/runs/52789096056) used identical selections for each version. The IQ comparison ran locally on the same excerpts. All counts were unchanged.
+
+| Input | Accuracy in each version | Recall | Missed | False alarms |
+| --- | ---: | ---: | ---: | ---: |
+| FIOT indoor, 243 recordings | 93.42% | 90.12% | 16/162 | 0/81 |
+| Highway 2 development, 384 files | 94.79% | 90.63% | 18/192 | 2/192 |
+| Highway 2 reserved, 160 files | 92.50% | 86.25% | 11/80 | 1/80 |
+| LINKS, 96 windows | 100% | 100% | 0/72 | 0/24 |
+| Tampere SS-33, 24 windows | 100% | 100% | 0/12 | 0/12 |
+
+Both versions left 121 additional clean windows clear. The windows reuse a small set of recordings. These results show repeatability on previously evaluated inputs. They do not estimate accuracy on other receivers or measure satellite vulnerability detection.
 
 ## Beta 7 · FIOT indoor replay
 

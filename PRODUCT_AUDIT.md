@@ -1,8 +1,14 @@
-# SatVulnScan Pro 3.1 beta 8 · Product audit
+# SatVulnScan Pro 3.1 beta 9 · Product audit
 
 **Decision | Local pilot with synthetic or approved test data. Hold general availability.**
 
 Initial review on 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db464177fecf4c4b8d98dd137bc`. The review covers product behavior, source code, report handling, the local web service and distribution. This is a code and workflow review. It does not establish detection accuracy, standards compliance or resistance to hostile workloads.
+
+## Beta 9 verification · 30 December 2026
+
+[Direct mode](docs/MISSION_RECORDS.md) measures ten controls from local files. The other five still use supplied records. The synthetic controls matched the fixture policy and ten separate changes each produced a gap in the expected control. The desktop ZIP was exercised with a generated signed example. The [RF replay](docs/RF_BENCHMARK.md) reproduced the previous counts.
+
+When a requested integration is missing, times out or returns an unsupported report, check `integrations_unassessed` and the report notes. Unassessed integrations block `--fail-on`. The integration tests simulate tool responses. Version checks alone do not validate external scanning behavior.
 
 ## Beta 8 verification · 30 December 2026
 

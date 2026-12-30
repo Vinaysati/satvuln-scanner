@@ -92,6 +92,7 @@ class ScanMetadata:
     scanner_version: str = __version__
     modules_executed: List[str] = field(default_factory=list)
     integrations_executed: List[str] = field(default_factory=list)
+    integrations_unassessed: List[str] = field(default_factory=list)
     live_cve_enabled: bool = False
     files_inspected: int = 0
     bytes_inspected: int = 0

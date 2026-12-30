@@ -9,6 +9,7 @@ zero copy-pasted third-party code, suitable for government/enterprise audits.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -181,11 +182,14 @@ def get_tool_status(probe_versions: bool = True) -> List[Dict[str, str]]:
         path = shutil.which(spec.binary)
         version = ""
         if path and probe_versions:
-            ver_proc = _safe_run([path, "--version"], timeout=5)
-            if ver_proc and ver_proc.returncode == 0 and (ver_proc.stdout or ver_proc.stderr):
-                first_line = (ver_proc.stdout or ver_proc.stderr).strip().splitlines()[0]
-                if "error" not in first_line.lower():
-                    version = first_line[:48]
+            flags = ("version", "--version") if spec.key in {"gitleaks", "checksec"} else ("--version",)
+            for flag in flags:
+                proc = _safe_run([path, flag], timeout=5)
+                if proc and proc.returncode == 0:
+                    version = next((line.strip()[:48] for line in (proc.stdout + "\n" + proc.stderr).splitlines()
+                                    if re.search(r"\d+[.]\d+", line) and "error" not in line.lower()), "")
+                    if version:
+                        break
         rows.append(
             {
                 "key": spec.key,
@@ -203,14 +207,34 @@ def get_tool_status(probe_versions: bool = True) -> List[Dict[str, str]]:
     return rows
 
 
+def _read_report(proc, key):
+    """Never count a timeout or an incompatible report as a clean run."""
+    if proc is None or not proc.stdout.strip():
+        raise ValueError("Missing tool report")
+    data = json.loads(proc.stdout)
+    if key in ("gitleaks", "cve-bin-tool"):
+        if not isinstance(data, list) or any(not isinstance(r, dict) for r in data):
+            raise ValueError("Expected a JSON list")
+        has_rows = bool(data)
+    elif key == "checksec":
+        if not isinstance(data, dict) or not data or not all(
+            isinstance(r, dict) and {"canary", "nx", "pie", "relro"} <= r.keys() for r in data.values()
+        ):
+            raise ValueError("Unsupported binary report")
+        has_rows = True
+    else:
+        field = "Results" if key == "trivy" else "results"
+        if not isinstance(data, dict) or not isinstance(data.get(field), list) or data.get("errors"):
+            raise ValueError("Unsupported or incomplete tool report")
+        has_rows = bool(data[field])
+    if proc.returncode and not (proc.returncode == 1 and has_rows and key in ("osv-scanner", "gitleaks", "cve-bin-tool")):
+        raise ValueError("Tool returned an error")
+    return data
+
+
 def _run_trivy(binary: str, target: str) -> List[Finding]:
     proc = _safe_run([binary, "fs", "--format", "json", "--quiet", target], timeout=180)
-    if not proc or not proc.stdout.strip():
-        return []
-    try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return []
+    data = _read_report(proc, "trivy")
     findings: List[Finding] = []
     for res in data.get("Results", []) or []:
         res_target = str(res.get("Target", target))
@@ -260,12 +284,7 @@ def _run_trivy(binary: str, target: str) -> List[Finding]:
 
 def _run_osv_scanner(binary: str, target: str) -> List[Finding]:
     proc = _safe_run([binary, "--format", "json", "-r", target], timeout=180)
-    if not proc or not proc.stdout.strip():
-        return []
-    try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return []
+    data = _read_report(proc, "osv-scanner")
     findings: List[Finding] = []
     for res in data.get("results", []) or []:
         src = str(res.get("source", {}).get("path", target))
@@ -298,15 +317,8 @@ def _run_osv_scanner(binary: str, target: str) -> List[Finding]:
 
 def _run_cve_bin_tool(binary: str, target: str) -> List[Finding]:
     proc = _safe_run([binary, "-f", "json", "-q", target], timeout=240)
-    if not proc or not proc.stdout.strip():
-        return []
-    try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return []
+    data = _read_report(proc, "cve-bin-tool")
     findings: List[Finding] = []
-    if not isinstance(data, list):
-        return findings
     for item in data:
         vid = str(item.get("cve_number", "CVE-UNKNOWN"))
         prod = str(item.get("product", "unknown"))
@@ -336,15 +348,8 @@ def _run_gitleaks(binary: str, target: str) -> List[Finding]:
         [binary, "detect", "--source", target, "--no-git", "--report-format", "json", "--report-path", "-"],
         timeout=120,
     )
-    if not proc or not proc.stdout.strip():
-        return []
-    try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return []
+    data = _read_report(proc, "gitleaks")
     findings: List[Finding] = []
-    if not isinstance(data, list):
-        return findings
     for item in data:
         rule_id = str(item.get("RuleID", "secret"))
         secret = str(item.get("Secret", ""))
@@ -370,12 +375,7 @@ def _run_gitleaks(binary: str, target: str) -> List[Finding]:
 
 def _run_semgrep(binary: str, target: str) -> List[Finding]:
     proc = _safe_run([binary, "--config", "auto", "--json", "--quiet", target], timeout=240)
-    if not proc or not proc.stdout.strip():
-        return []
-    try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return []
+    data = _read_report(proc, "semgrep")
     findings: List[Finding] = []
     for item in data.get("results", []) or []:
         check_id = str(item.get("check_id", "semgrep-rule"))
@@ -404,13 +404,13 @@ def _run_binwalk(binary: str, target: str) -> List[Finding]:
     """Run read-only signature scan (no extraction, avoiding path-traversal risks)."""
     path = Path(target)
     if not path.is_file():
-        return []
+        raise ValueError("A single file is required")
     proc = _safe_run([binary, target], timeout=60)
-    if not proc or not proc.stdout.strip():
-        return []
+    if not proc or proc.returncode or not proc.stdout.strip():
+        raise ValueError("Missing tool report")
     sig_lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip() and ln.strip()[0].isdigit()]
     if not sig_lines:
-        return []
+        raise ValueError("No recognized signature rows")
     return [
         Finding(
             id="SAT-EXT-BINWALK-SIGNATURES",
@@ -436,14 +436,9 @@ def _run_binwalk(binary: str, target: str) -> List[Finding]:
 def _run_checksec(binary: str, target: str) -> List[Finding]:
     path = Path(target)
     if not path.is_file():
-        return []
+        raise ValueError("A single file is required")
     proc = _safe_run([binary, "--output=json", f"--file={target}"], timeout=30)
-    if not proc or not proc.stdout.strip():
-        return []
-    try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return []
+    data = _read_report(proc, "checksec")
     findings: List[Finding] = []
     if isinstance(data, dict):
         for bin_path, props in data.items():
@@ -519,7 +514,11 @@ def run_integrations(
         if not binary:
             notes.append(f"Integration '{key}' not installed locally (run `satvuln doctor` for install command).")
             continue
-        tool_findings = runner(binary, target)
+        try:
+            tool_findings = runner(binary, target)
+        except (ValueError, AttributeError, TypeError, KeyError, RecursionError, OSError):
+            notes.append(f"Integration '{key}' unassessed. Check the target, tool version and report format.")
+            continue
         findings.extend(tool_findings)
         executed.append(key)
         notes.append(f"Integration '{key}' completed: {len(tool_findings)} finding(s).")

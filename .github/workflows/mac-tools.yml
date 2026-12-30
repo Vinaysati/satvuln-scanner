@@ -1,6 +1,12 @@
 name: macOS tool verification
 on:
   workflow_dispatch:
+    inputs:
+      image:
+        description: macOS runner image
+        type: choice
+        default: macos-latest
+        options: [macos-latest, macos-15, macos-15-intel]
   push:
     branches: [main]
     paths:
@@ -12,7 +18,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: macos-15
+    runs-on: ${{ inputs.image || 'macos-15-intel' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -22,4 +28,11 @@ jobs:
         run: |
           sw_vers
           uname -m
-          bash tools/mac_tools.sh --install
+          set -o pipefail
+          bash tools/mac_tools.sh --install | tee "$RUNNER_TEMP/mac-tools.log"
+      - name: Summarize CLI checks
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/mac-tools.log"; then
+            grep -E '^(VERIFIED|FAILED|MISSING) ' "$RUNNER_TEMP/mac-tools.log" >> "$GITHUB_STEP_SUMMARY" || true
+          fi
