@@ -1,18 +1,37 @@
 # Mission evidence · Space, Link and Ground
 
-## Beta 9 direct inputs
+## Beta 10 direct inputs
 
 In a virtual environment, install the optional signing dependency and generate a synthetic archive.
 
 ```sh
 python3 -m pip install 'cryptography>=43'
+python3 -m satvuln mission-selftest
 python3 -m satvuln mission-example --direct direct.mission.zip
 python3 -m satvuln scan direct.mission.zip --json direct.json --fail-on MEDIUM
 ```
 
 Open the ZIP in **New scan** and choose **Segments**. The JSON report contains `metadata.mission_checks`. Each archive row has a `mode`, `status`, `differences`, input fingerprints, and a `measurements` object. The example includes three test packets with counter wrap and a new disposable signing key on each run. Never supply private keys. Missing cryptography leaves the signature check UNASSESSED during a scan.
 
-Use the archive as a schema example. Set `policy.json` format to `satvuln-inputs-1` for the following ten direct checks. Do not mix input names from the two formats. For a full archive retain the five records controls below for hardware, frame results, command decisions, orbit and supply chain. Pin the policy independently before relying on any comparison.
+### Running the tests
+
+`mission-selftest` generates a complete example and makes six local scans. The first checks all 15 results. Each subsequent scan changes one input. A late recovery, a failed frame checksum, an unexpected permission, an invalid TLE signature and a changed package must each produce one isolated GAP. A missing result or unexpected status fails the test. The command prints JSON and exits with zero only on success. **Segments → Run synthetic self-test** in the Python GUI runs the same tests without replacing the open report. Offline HTML can display imported results but cannot run Python.
+
+For measurements from your own inputs, use `satvuln-inputs-2` in `policy.json`. Keep the hardware trace, captures and packages from the assessed build separate from the approved baseline. Replace the example signing keys with trusted public keys. Verify the policy through an independent channel using `--policy-sha256`. Without that check, someone who can change the archive can also change its policy. Never put signing secrets in an archive.
+
+### Five new measurements
+
+| Control | Input and test | Scope |
+| --- | --- | --- |
+| Hardware recovery | `signals.bin` contains uniformly sampled bytes, one per `sample_period_us`. Bits 0, 1 and 2 indicate reset released, ready and debug active. Higher bits must be zero. Start in reset and finish ready. The scanner times each release to the first ready sample, counts interruptions and debug samples, and compares with `recovery_limit_ms`. | A partial final recovery is UNASSESSED. Physical debug access and fault response require independent instrumentation. |
+| Frame integrity | `frame.ax` is a single unstuffed AX.25 UI frame without flags, with two addresses, control 03, PID F0 and two little-endian FCS bytes. Verify the FCS. Parse the complete `telemetry.ccsds` stream and count packets exceeding `max_packet_bytes`. | Limited to these passive profiles. A checksum is not authentication. |
+| Command authorization | `access.json` defines an allowlist under `roles`, a `default` of deny or allow, and a Boolean `audit` flag. Evaluate every role and operation against `role_matrix` and `operations`. Require default deny and audit enabled. | Measures the local rule model. Receiver decisions and log delivery require separate verification. |
+| Orbital integrity | Verify the 64-byte detached Ed25519 `orbit.sig` over exact `orbit.tle` bytes with the pinned `orbit_public_hex`. Check both checksums, digest, object IDs, epoch, angles and mean motion against the supported profile. | The sample uses a disposable signer. A signature alone cannot certify orbital accuracy. |
+| Package integrity | `packages.zip` contains up to 256 nonempty flat files, with 32 MiB total expanded size. Each approved entry specifies `file`, `name`, `version` and `sha256`. Compare actual filename and byte digest with the release manifest. Count missing, unexpected and changed files separately. | Name and version are manifest labels. No package installation, dependency resolution or advisory lookup occurs. |
+
+Missing or unsupported inputs remain UNASSESSED. The scanner never falls back to a recorded verdict. The previous `satvuln-inputs-1` format still measures ten controls and reads the five legacy records. The original `satvuln-evidence-1` format is unchanged.
+
+### Ten shared measurements
 
 | Segment | Direct inputs | Measurement and limits |
 | --- | --- | --- |
@@ -75,7 +94,7 @@ This mode reads local records. The lab supplies disassembly, hardware, protocol 
 
 - Put the named files at the ZIP root with `policy.json`. Use UTF-8 text, JSON with unique keys and CSV with the exact sample columns. CSV booleans are lowercase. Write plain nonnegative numbers, percentages from 0 to 100 and times in milliseconds. The two TLE lines are ASCII.
 - Remove unused segments and their files together. Each included and selected segment expects all five controls. Missing, empty or malformed evidence produces UNASSESSED for the affected controls. A corrupt or structurally invalid archive is unassessed as a whole.
-- Only stored and deflated regular files are accepted. The reader rejects extra or duplicate members, encryption, directories and symlinks. It never extracts the ZIP. Limits are 64 MiB each for archive and combined expanded size, 32 MiB per binary and 2 MiB per other member. Do not include secrets or classified material.
+- Only stored and deflated regular files are accepted. The reader rejects extra or duplicate members, encryption, directories and symlinks. It never extracts the ZIP. Limits are 64 MiB each for archive and combined expanded size, 32 MiB per binary or packages.zip and 2 MiB per other member. Do not include secrets or classified material.
 - JSON and SARIF output retain fingerprints. HTML, Markdown and console summaries show source names. Reports can contain local paths and fingerprints. Review them before sharing.
 
 ## Comparing reports

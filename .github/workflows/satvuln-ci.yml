@@ -37,6 +37,7 @@ jobs:
           python3 tools/build_beta.py dist
           python3 -m satvuln mission-example "$RUNNER_TEMP/lab.mission.zip"
           python3 -m satvuln scan "$RUNNER_TEMP/lab.mission.zip" --fail-on MEDIUM --no-color
+          python3 -m satvuln mission-selftest > synthetic-selftest.json
           python3 -m satvuln mission-example --direct "$RUNNER_TEMP/direct.mission.zip"
           python3 -m satvuln scan "$RUNNER_TEMP/direct.mission.zip" --fail-on MEDIUM --no-color
           cd "$RUNNER_TEMP"
@@ -48,5 +49,6 @@ jobs:
         with:
           name: satvuln-demo-reports
           path: |
+            synthetic-selftest.json
             satvuln-demo.sarif
             satvuln-demo.json

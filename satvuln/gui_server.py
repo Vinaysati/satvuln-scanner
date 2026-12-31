@@ -283,6 +283,14 @@ def make_handler(state):
             if not state.busy.acquire(blocking=False):
                 return self.error(409, "Another task is running. Try again when it finishes.")
             try:
+                if route == "/api/mission-selftest":
+                    if body:
+                        raise ValueError("The self-test accepts no target or options.")
+                    from .mission_example import mission_selftest
+                    try:
+                        return self.send_data(mission_selftest())
+                    except ImportError:
+                        return self.error(422, "Install the direct Python extra for signed test fixtures.")
                 if route == "/api/scan":
                     return self.send_data(state.scan(body))
                 if route == "/api/rf/capture":

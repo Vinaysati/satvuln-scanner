@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml"><img alt="SatVulnScan CI" src="https://github.com/Vinaysati/satvuln-scanner/actions/workflows/satvuln-ci.yml/badge.svg?branch=main"></a>
   <a href="pyproject.toml"><img alt="Python 3.9 or newer" src="https://img.shields.io/badge/Python-3.9%2B-3979ad?logo=python&amp;logoColor=white"></a>
-  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta 9" src="https://img.shields.io/badge/Version-3.1_beta_9-42c9b1"></a>
+  <a href="PRODUCT_AUDIT.md"><img alt="Version 3.1 beta 10" src="https://img.shields.io/badge/Version-3.1_beta_10-42c9b1"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-64748b"></a>
 </p>
 <p align="center">
@@ -47,14 +47,17 @@ These screenshots show the 3.1 beta 4 synthetic lab in Chrome. Select any image 
 | **Compare assessments** | **Explore the RF lab** |
 | [![Comparison showing 34 recurring observations and 11 absent after a configuration change](docs/screenshots/history.png)](docs/screenshots/history.png) | [![Synthetic receiver spectrum, noise floor trend and reference comparison](docs/screenshots/rf-lab.png)](docs/screenshots/rf-lab.png) |
 
-## Mission evidence in 3.1 beta 9
+## Mission evidence in 3.1 beta 10
 
-The [direct input mode](docs/MISSION_RECORDS.md) measures ten controls from files and compares five sets of recorded evidence. Use **New scan** to open the resulting archive and **Segments** to inspect measurements, gaps and file fingerprints.
+Open **Segments → Run synthetic self-test** in the Python GUI, or run `mission-selftest` below. It generates inputs for 15 checks and measures whether five separate changes produce exactly the expected gaps. It runs offline without a lab report, receiver or network connection. The output is synthetic and can be saved separately.
+
+The [direct input mode](docs/MISSION_RECORDS.md) covers 15 offline checks from supplied files, including sampled reset signals, frame integrity, local access rules, signed orbital data and package fingerprints. Use **New scan** to open the resulting archive and **Segments** to inspect measurements, gaps and file fingerprints.
 
 Run this synthetic example in a Python virtual environment from the repository root.
 
 ```sh
 python3 -m pip install '.[direct]'
+python3 -m satvuln mission-selftest
 python3 -m satvuln mission-example --direct direct.mission.zip
 python3 -m satvuln scan direct.mission.zip --json result.json --fail-on MEDIUM
 ```

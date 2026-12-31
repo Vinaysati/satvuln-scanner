@@ -96,6 +96,21 @@ class MissionTests(unittest.TestCase):
         self.assertEqual(self.request("/api/export?id=lab", session=False)[0], 403)
         self.assertFalse(self.state.reports)
 
+    def test_mission_selftest_is_local_and_session_bound(self):
+        self.assertEqual(self.request("/api/mission-selftest", {}, session=False)[0], 403)
+        self.assertEqual(self.request("/api/mission-selftest", {"target": "other"})[0], 400)
+        with patch("satvuln.mission_example.mission_selftest", side_effect=ImportError):
+            self.assertEqual(self.request("/api/mission-selftest", {})[0], 422)
+        try:
+            import cryptography
+        except ImportError:
+            return
+        status, data, _ = self.request("/api/mission-selftest", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["synthetic"] and data["passed"])
+        self.assertEqual(len(data["baseline"]), 15)
+        self.assertFalse(self.state.reports)
+
     def test_status_does_not_launch_optional_tools(self):
         with patch("subprocess.run", side_effect=AssertionError("unexpected tool launch")):
             status, data, _ = self.request("/api/status")

@@ -206,7 +206,7 @@ def api(spec):
     return issues
 
 
-def orbit(data):
+def orbit_fields(data):
     line1, line2 = data["line1"], data["line2"]
     for i, line in enumerate((line1, line2), 1):
         require(isinstance(line, str) and line.isascii() and len(line) == 69 and line.startswith(f"{i} "))
@@ -222,8 +222,11 @@ def orbit(data):
     expected = text(data["catalog_id"])
     require(re.fullmatch("[A-Z0-9]{5}", expected))
     return sum([not _tle_checksum_valid(line1), not _tle_checksum_valid(line2),
-                line1[2:7] != expected, line2[2:7] != expected, not 0 <= age <= limit,
-                text(data["source"]) != text(data["approved_source"])])
+                line1[2:7] != expected, line2[2:7] != expected, not 0 <= age <= limit])
+
+
+def orbit(data):
+    return orbit_fields(data) + int(text(data["source"]) != text(data["approved_source"]))
 
 
 def network(data):

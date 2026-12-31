@@ -135,7 +135,8 @@ function segmentArt(i){
 function segments(){
   const r=run(), m=meta();
   view.innerHTML=header('Mission segments',e(nameOf(r))+' · '+stamp(m)+' '+lab(m),newButton()+exportButton())+
-    `<div class="segment-intro">Open a .mission.zip to measure recorded inputs or compare lab records. Each result applies to the supplied files and policy. Reviewer decisions stay separate.</div>
+    `<div class="segment-intro">Open a .mission.zip to measure recorded inputs or compare lab records. Each result applies to the supplied files and policy. Reviewer decisions stay separate.
+    ${portable?'':button('missionTest','Run synthetic self-test','play','link')}</div>
     ${m.files_partial||m.files_unassessed||m.findings_hidden||!m.files_inspected||m.files_skipped||m.min_severity!=='INFO'?
       '<div class="warn">Coverage or visible findings may be limited. '+button('scope','View scope',null,'link')+'</div>':''}
     <div class="segments-grid">${Review.segments.map((seg,i)=>{
@@ -144,8 +145,9 @@ function segments(){
         <h2>${seg.name} segment</h2><p>${seg.subtitle}</p>
         <small>${m.module_files?covered.length+' / '+seg.modules.length+' modules read files':'Module coverage unavailable'} · ${seg.controls.filter(([id])=>r.evidence.has(id)).length} / 5 records</small>
         ${seg.controls.map(c=>{
-          const {decision,related,measured}=Review.assessment(r,c);
-          return `<button class="control-row" data-control="${c[0]}"><span>${c[1]}${measured?`<small data-outcome="${measured}">Records · ${measured}</small>`:''}<small data-outcome="${decision}">${measured&&decision==='No evidence'?'Manual review pending':decision}${related.length?' · '+related.length+' related':''}</small></span>${icon('next')}</button>`;
+          const {decision,related,measured,checks}=Review.assessment(r,c);
+          const method=checks.every(x=>x.mode==='direct')?'Measured':checks.some(x=>x.mode==='direct')?'Combined':'Records';
+          return `<button class="control-row" data-control="${c[0]}"><span>${c[1]}${measured?`<small data-outcome="${measured}">${method} · ${measured}</small>`:''}<small data-outcome="${decision}">${measured&&decision==='No evidence'?'Manual review pending':decision}${related.length?' · '+related.length+' related':''}</small></span>${icon('next')}</button>`;
         }).join('')}
         <div class="actions">${portable?'':`<button class="btn" data-segment="${i}">${icon('play')} Scan ${seg.name.toLowerCase()} files</button>`}${i===1?'<button class="link" data-go="rf">RF lab</button>':''}</div>
         </article>`;
@@ -641,7 +643,24 @@ function help(){
     <div class="actions">${button('compareLab','Compare lab scans','compare','btn primary')}${button('import','Import report','up')}</div>`);
 }
 
+async function missionTest(){
+  dialog('Mission self-test','<p id="test-busy" role="status">Running local checks on synthetic inputs…</p>');
+  const result=await api('mission-selftest',{});
+  if(!modal.open || !$('#test-busy'))return;
+  const rows=Object.entries(result.baseline), changes=Object.entries(result.deviations);
+  const label=id=>e(Review.controls.find(c=>c[0]===id)?.[1]||id);
+  dialog('Synthetic self-test · '+(result.passed?'Passed':'Check results'),`
+    <p>Local software checks only. No hardware or live services were tested. Your open assessment is unchanged.</p>
+    <h3>Expected gaps detected · ${changes.filter(([,v])=>v.passed).length} / ${changes.length}</h3>
+    ${changes.map(([id,v])=>`<p>${label(id)} · ${v.passed?'Detected':e(JSON.stringify(v.observed))}</p>`).join('')}
+    <h3>Baseline matches · ${rows.filter(([,v])=>v.status==='MATCH').length} / ${rows.length}</h3>
+    ${rows.map(([id,v])=>`<details><summary>${label(id)} · ${e(v.status)}</summary>
+      ${Object.entries(v.measurements).map(([k,n])=>`<p>${e(k.replaceAll('_',' '))} · ${e(String(n))}</p>`).join('')}</details>`).join('')}
+    <div class="actions"><button id="save-selftest" class="btn">Save self-test JSON</button></div>`);
+  $('#save-selftest').onclick=()=>save(JSON.stringify(result,null,2),'synthetic-selftest.json');
+}
 const actions={
+  missionTest,
   setReference:()=>setReference(latestRf),clearReference:()=>setReference(null),
   help, scope, scan:scanDialog, close:()=>modal.close(), export:exportDialog, import:()=>{modal.close();$('#import').click();},
   demo:()=>selectRun(0),compareLab:()=>{base=0;after=1;go('history');},

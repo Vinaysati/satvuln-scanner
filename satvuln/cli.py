@@ -262,8 +262,9 @@ def build_parser() -> argparse.ArgumentParser:
     compare = sub.add_parser("compare-controls", help="Compare reports against independent mission labels.")
     compare.add_argument("labels", help="Reviewed JSON mapping of segment.control to GAP or MATCH.")
     compare.add_argument("reports", nargs="+", help="SatVuln JSON reports or mappings with the same scope.")
+    sub.add_parser("mission-selftest", help="Run 15 local synthetic measurements and five negative cases.")
     example = sub.add_parser("mission-example", help="Create a synthetic Space, Link and Ground archive.")
-    example.add_argument("--direct", action="store_true", help="Include raw synthetic inputs for ten checks.")
+    example.add_argument("--direct", action="store_true", help="Include raw synthetic inputs for all 15 offline checks.")
     example.add_argument("output", help="New file ending in .mission.zip")
     p_scan = sub.add_parser("scan", help="Run full or selective audit on a directory/file (and optional authorized host).")
     p_scan.add_argument("target", nargs="?", default="", help="Path to satellite project, firmware, PCAP, captures, or configs.")
@@ -348,6 +349,19 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Unable to compare reports. {exc}", file=sys.stderr)
             return 1
         return 0
+    if args.command == "mission-selftest":
+        import json
+        from satvuln.mission_example import mission_selftest
+        try:
+            summary = mission_selftest()
+        except ImportError:
+            print("Install the direct extra for signed test fixtures.", file=sys.stderr)
+            return 1
+        except (OSError, ValueError) as exc:
+            print(f"Unable to run mission self-test. {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(summary, indent=2))
+        return 0 if summary["passed"] else 1
     if args.command == "mission-example":
         from satvuln.mission_example import write_example
         try:

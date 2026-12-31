@@ -7,7 +7,7 @@ const Review = (() => {
     {name:'Space', subtitle:'Onboard systems', modules:['firmware','fsw_sast'], controls:[
       ['firmware','Firmware review','Record the approved Ghidra or IDA report and build identifier.',
         ['Image matches the reviewed build','Reviewer signed off the disassembly report'],/^SAT-FW-/],
-      ['hardware','Hardware assurance','Use a completed lab report for debug access and fault handling.',
+      ['hardware','Hardware assurance','Review sampled reset, ready and debug signals. Confirm hardware behavior separately.',
         ['Production debug access is restricted','Fault recovery meets the safety plan'],/^SAT-FW-DEBUG/],
       ['apid','Command handlers & APIDs','Compare the approved command register with the handler inventory.',
         ['Every assigned APID has an owner','Every handler has an approved mapping'],null],
@@ -17,9 +17,9 @@ const Review = (() => {
         ['Schema and revision match','Command identifiers are unique'],null]
     ]},
     {name:'Link', subtitle:'RF & communications', modules:['protocol','pcap','rf'], controls:[
-      ['frames','AX.25 & CCSDS conformance','Record the protocol conformance report for recorded telemetry and command frames.',
+      ['frames','AX.25 & CCSDS conformance','Inspect AX.25 integrity and CCSDS packet boundaries for the supplied profile.',
         ['Frame formats conform to the approved profile','Malformed frame handling reviewed'],/^SAT-PROTO-(AX25|CCSDS)/],
-      ['commands','Command authorization','Review evidence from the command acceptance policy.',
+      ['commands','Command authorization','Compare local role decisions with policy. Verify receiver enforcement separately.',
         ['Unauthorized requests are rejected','Rejections are logged'],/^SAT-PROTO-(MAV|SDLS|CSP)/],
       ['keys','Authentication & keys','Reference a key management audit. Never paste key material.',
         ['Authentication is required','Rotation and revocation records are current'],/^SAT-(RF-TRANSEC|PROTO-SDLS|SAST-C-HARDCODED)/],
@@ -37,7 +37,7 @@ const Review = (() => {
         ['Approved source and freshness confirmed','Checksum and object identity verified'],/^SAT-RF-TLE/],
       ['network','Network segmentation','Use the approved zone diagram and reviewed firewall policy.',
         ['Command and business networks separated','Cross-zone access limited to approved flows'],/^SAT-(GND-WILDCARD|PCAP-SENSITIVE)/],
-      ['inventory','Dependency review','Compare the SBOM and the installed inventory with supplier records.',
+      ['inventory','Dependency review','Check the package digests and compare the release with supplier records.',
         ['Versions and digests reconciled','Outstanding advisories triaged'],/^SAT-(SC-|CVE-|ADV-)/]
     ]}
   ];

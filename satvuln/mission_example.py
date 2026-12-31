@@ -67,7 +67,7 @@ def write_example(output, *, direct=False):
     path = Path(output)
     if not path.name.lower().endswith(".mission.zip"):
         raise ValueError("Choose a new file ending in .mission.zip.")
-    files = direct_files() if direct else sample_files()
+    files = measured_files() if direct else sample_files()
     with zipfile.ZipFile(path, "x") as archive:
         for name, data in sorted(files.items()):
             archive.writestr(zipfile.ZipInfo(name), data)
@@ -125,3 +125,85 @@ def direct_files():
     segments["ground"]["allowed"][0]["transport"] = "udp"
     files["policy.json"] = json.dumps(policy, indent=2).encode()
     return files
+
+
+def package_bundle(content):
+    import io
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("demo-1.0.bin"), content)
+    return output.getvalue()
+
+
+def measured_files():
+    """Build raw fixtures for all 15 checks. No supplied test outcomes."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from .scanners.mission_measurements import FORMAT
+
+    files = direct_files()
+    for name in ("hardware.csv", "frames.csv", "commands.csv", "provenance.json", "bom.json"):
+        del files[name]
+    policy = json.loads(files["policy.json"])
+    policy["format"] = FORMAT
+    space, link, ground = (policy["segments"][key] for key in ("space", "link", "ground"))
+    space["sample_period_us"] = 10000
+    files["signals.bin"] = bytes([0] + [1] * 12 + [3, 3, 0] + [1] * 8 + [3, 3])
+    files["frame.ax"] = bytes.fromhex("98828440404060888a9a9e40406103f0544553542907")
+    link["max_packet_bytes"] = 256
+    link["operations"] = ["read", "review"]
+    link["role_matrix"] = {"guest": [], "reader": ["read"], "reviewer": ["read", "review"]}
+    files["access.json"] = json.dumps({"default": "deny", "audit": True,
+                                      "roles": {"guest": [], "reader": ["read"],
+                                                "reviewer": ["read", "review"]}}).encode()
+    signer = Ed25519PrivateKey.generate()
+    ground.pop("approved_source")
+    ground["orbit_public_hex"] = signer.public_key().public_bytes_raw().hex()
+    files["orbit.sig"] = signer.sign(files["orbit.tle"])
+    package = b"SATVULNSCAN TRAINING PACKAGE\n"
+    files["packages.zip"] = package_bundle(package)
+    ground["approved"][0].update(file="demo-1.0.bin", sha256=hashlib.sha256(package).hexdigest())
+    files["policy.json"] = json.dumps(policy, indent=2).encode()
+    return files
+
+
+def mission_selftest():
+    """Use the ordinary scanner for the baseline and five single-change regressions."""
+    from tempfile import TemporaryDirectory
+    from .engine import run_scan
+    from .scanners.assurance import CHECKS
+
+    files = measured_files()
+    scope = {fn.__name__ for _, checks in CHECKS.values() for fn in checks}
+    access = json.loads(files["access.json"])
+    access["roles"]["guest"] = ["read"]
+    cases = {
+        "hardware": ("signals.bin", bytes([0] + [1] * 21 + [3])),
+        "frames": ("frame.ax", files["frame.ax"][:-1] + b"\x00"),
+        "commands": ("access.json", json.dumps(access).encode()),
+        "orbit": ("orbit.sig", bytes(64)),
+        "inventory": ("packages.zip", package_bundle(b"changed")),
+    }
+    with TemporaryDirectory() as temp:
+        path = Path(temp) / "example.mission.zip"
+
+        def scan(overrides):
+            with zipfile.ZipFile(path, "w") as archive:
+                for name, value in {**files, **overrides}.items():
+                    archive.writestr(name, value)
+            result = run_scan(str(path), policy_sha256=hashlib.sha256(files["policy.json"]).hexdigest())
+            return result.metadata.mission_checks
+
+        def correct(rows, changed=None):
+            return (len(rows) == len(scope) == 15 and {r["control"] for r in rows} == scope
+                    and all(r["mode"] == "direct" and r["status"] == (
+                        "GAP" if r["control"] == changed else "MATCH") for r in rows))
+
+        baseline = scan({})
+        results = {}
+        for control, (name, value) in cases.items():
+            rows = scan({name: value})
+            results[control] = dict(passed=correct(rows, control),
+                                    observed={r["control"]: r["status"] for r in rows if r["status"] != "MATCH"})
+    return dict(synthetic=True, passed=correct(baseline) and all(r["passed"] for r in results.values()),
+                baseline={row["control"]: dict(status=row["status"], measurements=row["measurements"])
+                          for row in baseline}, deviations=results)

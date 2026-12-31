@@ -112,4 +112,4 @@ class DirectInputs(unittest.TestCase):
             self.assertEqual(main(["mission-example", "--direct", str(self.path)]), 0)
             self.assertEqual(main(["scan", str(self.path), "--fail-on", "MEDIUM"]), 0)
         result = AppState(self.path.parent.resolve()).scan({"target": self.path.name, "modules": ["protocol"]})
-        self.assertEqual(sum(r["mode"] == "direct" for r in result["metadata"]["mission_checks"]), 3)
+        self.assertEqual(sum(r["mode"] == "direct" for r in result["metadata"]["mission_checks"]), 5)

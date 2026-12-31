@@ -1,8 +1,12 @@
-# SatVulnScan Pro 3.1 beta 9 · Product audit
+# SatVulnScan Pro 3.1 beta 10 · Product audit
 
 **Decision | Local pilot with synthetic or approved test data. Hold general availability.**
 
 Initial review on 27 December 2026 against Vinaysati/satvuln-scanner at `c1ebc437a5fa8db464177fecf4c4b8d98dd137bc`. The review covers product behavior, source code, report handling, the local web service and distribution. This is a code and workflow review. It does not establish detection accuracy, standards compliance or resistance to hostile workloads.
+
+## Beta 10 verification · 31 December 2026
+
+The [self-test](docs/MISSION_RECORDS.md) generated all 15 local inputs and correctly isolated the five expected deviations. In the synthetic baseline, two sampled recovery intervals peaked at 120 ms, one AX.25 frame passed its FCS check, three telemetry packets parsed, six policy decisions matched, the TLE signature and both checksums verified, and one package matched its approved digest. These values describe the test fixtures. The exercise did not interact with hardware, enforce permissions on a receiver, transmit frames or determine live satellite security.
 
 ## Beta 9 verification · 30 December 2026
 

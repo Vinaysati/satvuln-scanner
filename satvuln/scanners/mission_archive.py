@@ -162,8 +162,10 @@ def check_record(name, policy, files):
 
 def read_members(path):
     from .direct_inputs import INPUTS as direct_inputs
+    from .mission_measurements import INPUTS as measured
 
     names = ALLOWED | {"source.c", "source.cpp"} | {k for group in direct_inputs.values() for k in group}
+    names.update(k for group in measured.values() for k in group)
     a.require(path.stat().st_size <= 64 * MIB)
     files = {}
     try:
@@ -172,7 +174,7 @@ def read_members(path):
             a.require(0 < len(members) <= len(names) and sum(m.file_size for m in members) <= 64 * MIB)
             for item in members:
                 name = item.filename
-                limit = 32 * MIB if name.endswith(".bin") else a.LIMIT
+                limit = 32 * MIB if name.endswith(".bin") or name == "packages.zip" else a.LIMIT
                 a.require(item.orig_filename == name and name in names and name not in files)
                 a.require(stat.S_IFMT(item.external_attr >> 16) in (0, stat.S_IFREG))
                 a.require(not item.flag_bits & 1 and item.file_size <= limit)
@@ -186,7 +188,7 @@ def read_members(path):
 
 
 def assess_archive(path, enabled, policy_sha256=None):
-    from . import direct_inputs as direct
+    from . import direct_inputs as direct, mission_measurements as measured
 
     files = read_members(path)
     a.require(files.get("policy.json"))
@@ -194,11 +196,16 @@ def assess_archive(path, enabled, policy_sha256=None):
         if not re.fullmatch("[a-fA-F0-9]{64}", policy_sha256) or sha(files["policy.json"]) != policy_sha256.lower():
             raise PermissionError("Policy fingerprint does not match the supplied SHA-256.")
     policy = parse(files["policy.json"])
-    a.require(isinstance(policy, dict) and policy.get("format") in (FORMAT, direct.FORMAT))
-    automatic = policy["format"] == direct.FORMAT
+    a.require(isinstance(policy, dict) and policy.get("format") in (FORMAT, direct.FORMAT, measured.FORMAT))
+    automatic = policy["format"] != FORMAT
+    measures = {}
     inputs = dict(INPUTS)
     if automatic:
         inputs.update(direct.INPUTS)
+        measures.update(direct.CHECKS)
+    if policy["format"] == measured.FORMAT:
+        inputs.update(measured.INPUTS)
+        measures.update(measured.CHECKS)
     sections = policy.get("segments")
     a.require(isinstance(sections, dict) and sections and set(sections) <= set(a.CHECKS))
     synthetic = a.flag(policy.get("synthetic"))
@@ -221,7 +228,7 @@ def assess_archive(path, enabled, policy_sha256=None):
         for check in checks:
             name = check.__name__
             expected = inputs[name]
-            measure = direct.CHECKS.get(name) if automatic else None
+            measure = measures.get(name)
             metrics, dependency_missing = {}, False
             missing = [k for k in expected if not files.get(k)]
             try:
@@ -237,6 +244,10 @@ def assess_archive(path, enabled, policy_sha256=None):
                     RecursionError, csv.Error, SyntaxError, struct.error):
                 count = None
             row, gap = a.outcome(path, segment, module, name, count)
+            if gap and measure:
+                gap.title = measured.TITLES.get(name, gap.title)
+                gap.evidence = f"{count} difference(s) measured from local inputs"
+                gap.remediation = "Check the input files against an independently approved policy."
             row["mode"] = "direct" if measure else "records"
             row["measurements"] = metrics
             row["artifacts"] = {k: fingerprints[k] for k in ("policy.json", *expected) if k in files}
@@ -250,7 +261,7 @@ def assess_archive(path, enabled, policy_sha256=None):
                 row["detail"] = ("Check " if count else "Compared ") + ", ".join(expected)
             if measure:
                 detail = " · ".join(f"{k}={v}" for k, v in metrics.items())
-                row["detail"] = "Direct · " + row["detail"] + (" · " + detail if detail else "")
+                row["detail"] = ("Direct · " + row["detail"] + (" · " + detail if detail else ""))[:256]
             outcomes.append(row)
             if gap:
                 findings.append(gap)

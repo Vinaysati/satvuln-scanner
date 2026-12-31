@@ -271,3 +271,17 @@ test('direct IQ measurements round trip with capture fingerprints',()=>{
   row.artifacts['../channel.cu8']='c'.repeat(64);
   assert.throws(()=>R.parse(report),/valid SatVulnScan/);
 });
+
+test('synthetic self-test is local and does not replace the operator report',async()=>{
+  const {call,slot}=controller(true);
+  call("go('segments')");
+  assert.match(slot('#view').innerHTML,/Run synthetic self-test/);
+  const before=call('run()');
+  call("api=async()=>({passed:true,baseline:{hardware:{status:'MATCH',measurements:{peak_us:120000}}},deviations:{hardware:{passed:true}}})");
+  await call('actions.missionTest()');
+  assert.match(slot('#modal').innerHTML,/peak us · 120000/);
+  assert.equal(call('run()'),before);
+  const offline=controller(false);
+  offline.call("go('segments')");
+  assert.doesNotMatch(offline.slot('#view').innerHTML,/Run synthetic self-test/);
+});
