@@ -3,7 +3,7 @@
 set -u
 case "${1:---check}" in
     --install|--check) mode="${1:---check}" ;;
-    *) echo "Usage: bash tools/mac_tools.sh [--install|--check]" >&2; exit 2 ;;
+    *) echo "Usage: bash tools/mac_tools.sh [--install|--check] [tool]" >&2; exit 2 ;;
 esac
 if [[ "$(uname -s)" != Darwin ]] || ! command -v brew >/dev/null; then
     echo "macOS and Homebrew are required." >&2
@@ -11,7 +11,12 @@ if [[ "$(uname -s)" != Darwin ]] || ! command -v brew >/dev/null; then
 fi
 export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ANALYTICS=1
 failed=0
-for name in trivy osv-scanner cve-bin-tool gitleaks binwalk checksec; do
+case "${2:-all}" in
+    all) names=(trivy osv-scanner gitleaks checksec binwalk cve-bin-tool) ;;
+    trivy|osv-scanner|gitleaks|checksec|binwalk|cve-bin-tool) names=("$2") ;;
+    *) echo "Unknown tool" >&2; exit 2 ;;
+esac
+for name in "${names[@]}"; do
     if ! command -v "$name" >/dev/null && [[ "$mode" == --install ]]; then
         if ! brew install --formula "$name"; then
             echo "FAILED $name installation"

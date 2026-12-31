@@ -6,7 +6,7 @@ on:
         description: macOS runner image
         type: choice
         default: macos-latest
-        options: [macos-latest, macos-15, macos-15-intel]
+        options: [macos-26, macos-latest, macos-15, macos-15-intel]
   push:
     branches: [main]
     paths:
@@ -18,21 +18,52 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ${{ inputs.image || 'macos-15-intel' }}
+    runs-on: ${{ inputs.image || 'macos-26' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install missing formulae and verify CLI versions
+      - name: Identify host
+        run: sw_vers && uname -m
+      - name: Verify trivy
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
         run: |
-          sw_vers
-          uname -m
           set -o pipefail
-          bash tools/mac_tools.sh --install | tee "$RUNNER_TEMP/mac-tools.log"
+          bash tools/mac_tools.sh --install trivy | tee -a "$RUNNER_TEMP/mac-tools.log"
+      - name: Verify osv-scanner
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          bash tools/mac_tools.sh --install osv-scanner | tee -a "$RUNNER_TEMP/mac-tools.log"
+      - name: Verify gitleaks
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          bash tools/mac_tools.sh --install gitleaks | tee -a "$RUNNER_TEMP/mac-tools.log"
+      - name: Verify checksec
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          bash tools/mac_tools.sh --install checksec | tee -a "$RUNNER_TEMP/mac-tools.log"
+      - name: Verify binwalk
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          bash tools/mac_tools.sh --install binwalk | tee -a "$RUNNER_TEMP/mac-tools.log"
+      - name: Verify cve-bin-tool
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          bash tools/mac_tools.sh --install cve-bin-tool | tee -a "$RUNNER_TEMP/mac-tools.log"
       - name: Summarize CLI checks
         if: always()
         run: |
-          if test -f "$RUNNER_TEMP/mac-tools.log"; then
-            grep -E '^(VERIFIED|FAILED|MISSING) ' "$RUNNER_TEMP/mac-tools.log" >> "$GITHUB_STEP_SUMMARY" || true
-          fi
+          grep -E '^(VERIFIED|FAILED|MISSING) ' "$RUNNER_TEMP/mac-tools.log" >> "$GITHUB_STEP_SUMMARY" || true
+          test "$(grep -c '^VERIFIED ' "$RUNNER_TEMP/mac-tools.log")" = 6
